@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
+import { useBack } from '../lib/listParams';
 import { CARASSO_JOBS_VIEW, CARASSO_JOB_COLUMNS, fetchAppSettings } from '../lib/carasso';
 import { serviceName } from '../lib/serviceName';
 import type { CarassoJob } from '../lib/types';
@@ -21,7 +22,8 @@ import { Button, Card, DetailRow, EmptyState, Page, SectionHeading, Skeleton } f
 export default function CarassoJobDetail() {
   const { t, i18n } = useTranslation();
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  // Back to the list with its filters, page and scroll when opened from it.
+  const back = useBack('/jobs');
   const [job, setJob] = useState<CarassoJob | null>(null);
   const [loading, setLoading] = useState(true);
   /* Hidden until the settings say otherwise, so the card never flashes in. */
@@ -74,7 +76,7 @@ export default function CarassoJobDetail() {
           title={t('jobDetail.notFoundTitle')}
           body={t('jobDetail.notFoundBody')}
           action={
-            <Button variant="secondary" icon="chevronLeft" onClick={() => navigate(-1)}>
+            <Button variant="secondary" icon="chevronLeft" onClick={() => back.go()}>
               {t('jobDetail.back')}
             </Button>
           }
@@ -92,6 +94,7 @@ export default function CarassoJobDetail() {
       <div className="space-y-2">
         <Link
           to="/jobs"
+          onClick={back.onLinkClick}
           className="inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-ink-700 hover:text-ink-900"
         >
           <Icon name="chevronLeft" size={18} className="rtl:-scale-x-100" />

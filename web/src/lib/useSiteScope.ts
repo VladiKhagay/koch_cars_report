@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { cached } from './lookupCache';
 import { supabase } from './supabase';
 import { getSiteChoice, setSiteChoice } from './siteChoice';
 import type { Site } from './types';
@@ -44,6 +45,8 @@ export function useSiteScope() {
   const { appUser } = useAuth();
   const [sites, setSites] = useState<Site[]>([]);
   const [siteId, setSiteIdState] = useState<string | null>(null);
+  /** The site list has been read (or failed): `siteId` is as resolved as it will get. */
+  const [sitesLoaded, setSitesLoaded] = useState(false);
   const isCarasso = appUser?.role === 'carasso';
   const canSwitch = appUser?.role === 'admin' || isCarasso;
 
@@ -59,14 +62,15 @@ export function useSiteScope() {
 
     if (!canSwitch) setSiteIdState(appUser.site_id);
 
-    void supabase
-      .from('sites')
-      .select('id, name, active, vin_rule, plate_rule')
-      .order('name')
-      .then(({ data }) => {
+    // Cached per user: a return to a screen resolves its site at once.
+    void cached(appUser.id, 'sites', async () => {
+      const { data, error } = await supabase.from('sites').select('id, name, active, vin_rule, plate_rule').order('name');
+      return error ? null : ((data ?? []) as Site[]);
+    }).then((loaded) => {
         if (cancelled) return;
-        const list = data ?? [];
+        const list = loaded ?? [];
         setSites(list);
+        setSitesLoaded(true);
         // Only seed the default; never clobber a site the admin picked while
         // this request was in flight.
         // Carasso opens on "all my sites" (null), not on one of them.
@@ -83,5 +87,5 @@ export function useSiteScope() {
 
   const multiSite = isCarasso ? siteId === null && sites.length > 1 : false;
 
-  return { sites, siteId, setSiteId, canSwitch, multiSite };
+  return { sites, siteId, setSiteId, canSwitch, multiSite, sitesLoaded };
 }

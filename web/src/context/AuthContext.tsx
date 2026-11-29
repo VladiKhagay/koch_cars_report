@@ -1,8 +1,9 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import { APP_USER_COLUMNS, type AppUser } from '../lib/types';
 import { setQueueOwner } from '../lib/offlineQueue';
+import { clearLookupCache } from '../lib/lookupCache';
 
 interface AuthState {
   session: Session | null;
@@ -19,8 +20,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [appUser, setAppUser] = useState<AppUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  /* Lookup lists are role-scoped (RLS): a role change (demotion, refresh)
+     drops them before anything renders with the new role. */
+  const roleRef = useRef<string | null>(null);
   async function loadAppUser(authId: string) {
     const { data } = await supabase.from('users').select(APP_USER_COLUMNS).eq('auth_id', authId).single();
+    const role = data?.role ?? null;
+    if (role !== roleRef.current) clearLookupCache();
+    roleRef.current = role;
     setAppUser(data ?? null);
   }
 
@@ -38,6 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       setLoading(true);
       currentUserId = newSession?.user.id ?? null;
+      // Another person (or nobody): their lookup lists must not carry over.
+      clearLookupCache();
       setSession(newSession);
       if (newSession) await loadAppUser(newSession.user.id);
       else setAppUser(null);
@@ -64,7 +73,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         appUser,
         loading,
         signOut: async () => {
-          await supabase.auth.signOut();
+          try {
+            await supabase.auth.signOut();
+          } finally {
+            clearLookupCache();
+          }
         },
         refreshAppUser: async () => {
           if (session) await loadAppUser(session.user.id);

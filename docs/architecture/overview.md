@@ -213,5 +213,7 @@ car-prep-tracker/
 
 `/login` · `/welcome` (set password from invite) · `/profile`
 **worker:** `/new` `/mine` `/stats` `/lookup` (partial plate/VIN lookup, 4+ characters, via `lookup_vehicle`, 0018/0037 — no submitter shown) — **manager+admin:** `/dashboard`
-`/jobs/:id` `/export` `/analytics` `/services` — **manager:** `/team` —
+`/jobs` (grid; Carasso too, read-only) `/jobs/:id` `/export` `/analytics` `/services` — **manager:** `/team` —
 **admin:** `/admin/users` `/admin/sites`
+
+List URL params (`web/src/lib/listParams.ts`; the source of truth, so Back from a job restores the view; defaults are never written, garbage reads as the default): `/jobs` takes `q`, `billing=missing`, `from`/`to` (YYYY-MM-DD), `worker` and `svc` (one UUID each), `page` (1-based); `/mine` takes `q`, `from`/`to`, `svc` (comma-separated UUIDs), `sort` (`plate|brand|created_at`, `-` prefix = descending), `page`. The admin's site pick is not a param (localStorage, ADR-0008). Scroll position is restored per history entry (`lib/useMainScroll.ts`, sessionStorage); lookup lists (staff, sites, services, worker filter) are cached per user for 5 minutes and cleared on sign-out, user change or role change (`lib/lookupCache.ts`), job rows never.

@@ -5,7 +5,7 @@
  */
 import Icon from '../components/Icon';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +23,9 @@ import {
 import { useSiteScope } from '../lib/useSiteScope';
 import { getSiteChoice, setSiteChoice } from '../lib/siteChoice';
 import { staffNames, useStaff } from '../lib/useStaff';
+import { FROM_LIST, readDate, readIds, readPage, useListParams } from '../lib/listParams';
+import { cached } from '../lib/lookupCache';
+import { useMainScrollRestore } from '../lib/useMainScroll';
 import type { AppUser, CarassoJob, PreviousJob, Service } from '../lib/types';
 import { describePreviousJob } from '../components/previousJob';
 import { carassoRow, gridColumnPlan, gridRows, managerRow, type JobRow } from './jobsGrid';
@@ -138,7 +141,7 @@ function buildColumns(
       // The plate is the handle on the record, so it is also the way into it.
       // A job may have no plate at all (see the vin column's own note).
       cell: ({ row, getValue }) => (
-        <Link to={`/jobs/${row.original.id}`} className="whitespace-nowrap underline-offset-2 hover:underline">
+        <Link to={`/jobs/${row.original.id}`} state={FROM_LIST} className="whitespace-nowrap underline-offset-2 hover:underline">
           <CellTitle mono>{getValue() ?? '—'}</CellTitle>
         </Link>
       ),
@@ -194,53 +197,93 @@ function buildColumns(
 export default function Jobs() {
   const { t, i18n } = useTranslation();
   const { appUser } = useAuth();
-  const { sites, siteId, canSwitch } = useSiteScope();
+  const { sites, siteId, canSwitch, sitesLoaded } = useSiteScope();
   const isCarasso = appUser?.role === 'carasso';
   const navigate = useNavigate();
   /* Grouped or separate rows: an admin choice. Everyone else always reads one
      row per job, whatever an admin left stored in this browser. */
   const [storedRowMode, setRowMode] = useServiceRowMode();
   const rowMode: ServiceRowMode = appUser?.role === 'admin' ? storedRowMode : 'grouped';
-  /* Fail safe: names stay hidden for Carasso until the setting has been read. */
+  /* Fail safe: names stay hidden for Carasso until the setting has been read.
+     The first load waits for it, so a `worker` in the URL isn't queried once
+     ignored and then again applied. */
   const [hideNames, setHideNames] = useState(true);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [settingsReady, setSettingsReady] = useState(!isCarasso);
   useEffect(() => {
-    if (isCarasso) void fetchAppSettings().then((s) => setHideNames(s.hideWorkerNames));
+    if (isCarasso)
+      void fetchAppSettings()
+        .then((s) => setHideNames(s.hideWorkerNames))
+        .finally(() => setSettingsReady(true));
   }, [isCarasso]);
 
   const [rows, setRows] = useState<JobRow[]>(NO_ROWS);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0);
+
+  // Filters and page live in the URL (lib/listParams), so they survive the trip
+  // into a job and back, and the dashboard can link straight to "this day's jobs
+  // without a reservation number" or "this plate, any date". The site does not:
+  // an admin's pick is remembered per user instead (ADR-0008).
+  const [params, update] = useListParams();
+  const updateRef = useRef(update);
+  updateRef.current = update;
+  const search = params.get('q') ?? '';
+  const missingBilling = params.get('billing') === 'missing';
+  const workerParam = readIds(params.get('worker'))[0] ?? '';
+  const serviceFilter = readIds(params.get('svc'))[0] ?? '';
+  const from = readDate(params.get('from'));
+  const to = readDate(params.get('to'));
+  const page = readPage(params);
+  const [filtersOpen, setFiltersOpen] = useState(
+    Boolean(search || missingBilling || workerParam || serviceFilter || from || to),
+  );
 
   /* Paging swapped the rows out from under the reader: you pressed Next at the
      bottom of fifty rows and stayed at the bottom, now looking at row 50 of the
      next page. Send them back to the first row. */
-  const goToPage = useCallback((next: (p: number) => number) => {
-    setPage(next);
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    // The shell scrolls <main>, not the window.
-    document.getElementById('main')?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
-  }, []);
+  const goToPage = useCallback(
+    (next: (p: number) => number) => {
+      const p = next(page);
+      update({ page: p > 0 ? String(p + 1) : null }, { keepPage: true });
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // The shell scrolls <main>, not the window.
+      document.getElementById('main')?.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    },
+    [page, update],
+  );
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [workers, setWorkers] = useState<Pick<AppUser, 'id' | 'name'>[]>([]);
   const [services, setServices] = useState<Pick<Service, 'id' | 'name_en' | 'name_ru' | 'name_he'>[]>([]);
 
-  // Filters. `site` is '' for "every site", which only an admin can choose.
-  // Seeded from the URL so the dashboard can link straight to "this day's jobs
-  // without a reservation number" or "this plate, any date".
-  const [params] = useSearchParams();
-  const [search, setSearch] = useState(params.get('q') ?? '');
-  const [missingBilling, setMissingBilling] = useState(params.get('billing') === 'missing');
+  // The search box is local so it stays responsive; it reaches the URL (and so
+  // the loader, debounced again below) once typing pauses.
+  const [term, setTerm] = useState(search);
+  /* The last q this box wrote: its own echo must not overwrite a keystroke
+     typed between the write and its commit. Anything else (Back, Clear) syncs. */
+  const lastWrittenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (search === lastWrittenRef.current) {
+      lastWrittenRef.current = null;
+      return;
+    }
+    setTerm(search);
+  }, [search]);
+  useEffect(() => {
+    if (term === search) return;
+    const id = setTimeout(() => {
+      lastWrittenRef.current = term;
+      update({ q: term || null });
+    }, 150);
+    return () => clearTimeout(id);
+  }, [term, search, update]);
+
+  // `site` is '' for "every site", which only an admin can choose.
   const [siteFilter, setSiteFilterState] = useState<string | null>(null);
   const setSiteFilter = (id: string) => {
     setSiteFilterState(id);
+    update({}); // a new site is a new list: back to page 1
     if (appUser && canSwitch) setSiteChoice(appUser.id, id);
   };
-  const [workerFilter, setWorkerFilter] = useState('');
-  const [serviceFilter, setServiceFilter] = useState('');
-  const [from, setFrom] = useState(params.get('from') ?? '');
-  const [to, setTo] = useState(params.get('to') ?? '');
 
   // The duplicate panel: which row is open, and the job it is a duplicate of.
   const [dupeFor, setDupeFor] = useState<string | null>(null);
@@ -257,6 +300,21 @@ export default function Jobs() {
   }, [siteId, siteFilter, sites, appUser, canSwitch]);
 
   const effectiveSite = canSwitch ? siteFilter : siteId;
+  // null (not resolved yet / all) and '' (all sites) are the same query.
+  const siteKey = effectiveSite ?? '';
+  /* Whether the site a switching user opens on is known. Until then the rows
+     would be for the wrong site: no load, and no scroll restore spent on them.
+     A user with no site resolves once the (cached) site list is read, so
+     nobody waits forever. */
+  const siteResolved = !canSwitch || siteFilter !== null || (sitesLoaded && !siteId);
+
+  const showSiteFilter = canSwitch && (!isCarasso || sites.length > 1);
+  const plan = useMemo(
+    () => gridColumnPlan({ isCarasso, showSite: showSiteFilter, hideNames }),
+    [isCarasso, showSiteFilter, hideNames],
+  );
+  // No worker filter while Carasso may not see names, whatever the URL says.
+  const workerFilter = plan.worker ? workerParam : '';
 
   /* Keyboard: `/` jumps to search, `[` and `]` page. Ignored while typing, so a
      plate with none of these in it is never interrupted. */
@@ -279,7 +337,9 @@ export default function Jobs() {
 
     /* Deliberately not gated on the site list: RLS already scopes a manager, and
        waiting for a site id would leave a user with no site on a skeleton forever. */
+  const seqRef = useRef(0);
   const load = useCallback(async () => {
+    const seq = ++seqRef.current;
     setLoading(true);
     setFailed(false);
 
@@ -298,7 +358,7 @@ export default function Jobs() {
         .order('created_at', { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1),
       {
-        siteId: effectiveSite,
+        siteId: siteKey,
         workerId: workerFilter,
         serviceIds: serviceFilter ? [serviceFilter] : undefined,
         from,
@@ -309,6 +369,14 @@ export default function Jobs() {
     );
 
     const { data, count, error } = await q;
+    // An older request answering late must not overwrite the current rows.
+    if (seq !== seqRef.current) return;
+    /* A page past the end (a stale link, or garbage): back to page 1, one
+       corrective fetch, without flashing the error state. */
+    if (page > 0 && (error?.code === 'PGRST103' || (!error && !data?.length))) {
+      updateRef.current({ page: null });
+      return;
+    }
     if (error) {
       setFailed(true);
       setRows(NO_ROWS);
@@ -321,65 +389,85 @@ export default function Jobs() {
       setTotal(count ?? 0);
     }
     setLoading(false);
-  }, [page, isCarasso, effectiveSite, workerFilter, serviceFilter, from, to, search, missingBilling]);
+  }, [page, isCarasso, siteKey, workerFilter, serviceFilter, from, to, search, missingBilling]);
 
-  // Debounced so typing a plate doesn't fire a query per keystroke.
+  // Debounced so typing a plate doesn't fire a query per keystroke. (Every
+  // filter change clears the page in the same URL write, so it is one load.)
   useEffect(() => {
+    if (!settingsReady || !siteResolved) return;
     const id = setTimeout(() => void load(), 250);
-    return () => clearTimeout(id);
-  }, [load]);
+    const seq = seqRef; // a request counter, not a DOM node: the live value is the point
+    return () => {
+      clearTimeout(id);
+      // The view changed: a response still in flight for the old one is stale.
+      seq.current++;
+    };
+  }, [load, settingsReady, siteResolved]);
 
-  // Any change to the filters invalidates the page number.
-  useEffect(() => {
-    setPage(0);
-  }, [effectiveSite, workerFilter, serviceFilter, from, to, search, missingBilling]);
+  useMainScrollRestore(!loading && siteResolved);
 
   // The worker filter lists the people who can appear in the current scope.
+  const userId = appUser?.id;
   useEffect(() => {
-    if (isCarasso) {
-      // Their own crews only, and nothing while names are hidden.
-      if (hideNames) setWorkers([]);
-      else void fetchCarassoCrew().then(setWorkers);
+    // Carasso: their own crews only, and nothing while names are hidden.
+    if (!userId || (isCarasso && hideNames)) {
+      setWorkers([]);
       return;
     }
-    let q = supabase.from('users').select('id,name').order('name');
-    if (effectiveSite) q = q.eq('site_id', effectiveSite);
-    void q.then(({ data }) => setWorkers(data ?? []));
-  }, [effectiveSite, isCarasso, hideNames]);
+    let live = true;
+    const loadWorkers = async () => {
+      let q = supabase.from('users').select('id,name').order('name');
+      if (effectiveSite) q = q.eq('site_id', effectiveSite);
+      const { data, error } = await q;
+      return error ? null : (data ?? []);
+    };
+    void (
+      isCarasso ? cached(userId, 'jobs:workers:carasso', fetchCarassoCrew) : cached(userId, `jobs:workers:${effectiveSite ?? ''}`, loadWorkers)
+    ).then((list) => live && setWorkers(list ?? []));
+    return () => {
+      live = false;
+    };
+  }, [userId, effectiveSite, isCarasso, hideNames]);
 
     /* The service filter reads the same catalog the job form writes. A retired
        (inactive) service stays listed only if some job used it: this grid is read
        backwards through history, but a service nobody ever logged is just noise. */
   useEffect(() => {
-    if (isCarasso) {
-      void fetchCarassoServices().then(setServices);
-      return;
-    }
-    void supabase
-      .from('services')
-      .select('id,name_en,name_ru,name_he,active')
-      .is('deleted_at', null)
-      .order('sort_order')
-      .then(async ({ data }) => {
-        const all = data ?? [];
-        const retired = all.filter((s) => !s.active);
-        const used = new Set(
-          (
-            await Promise.all(
-              retired.map(async (s) => {
-                // Any line on any job (0033), not just a job's first service.
-                const { count } = await supabase
-                  .from('job_services')
-                  .select('job_id', { count: 'exact', head: true })
-                  .eq('service_id', s.id);
-                return count === null || count > 0 ? s.id : null; // on error keep it: hiding a used service is worse
-              }),
-            )
-          ).filter(Boolean),
-        );
-        setServices(all.filter((s) => s.active || used.has(s.id)));
-      });
-  }, [isCarasso]);
+    if (!userId) return;
+    let live = true;
+    // Cached with its per-retired-service counts: those run once per user, not per visit.
+    const loadServices = async () => {
+      const { data, error } = await supabase
+        .from('services')
+        .select('id,name_en,name_ru,name_he,active')
+        .is('deleted_at', null)
+        .order('sort_order');
+      if (error) return null;
+      const all = data ?? [];
+      const retired = all.filter((s) => !s.active);
+      const used = new Set(
+        (
+          await Promise.all(
+            retired.map(async (s) => {
+              // Any line on any job (0033), not just a job's first service.
+              const { count } = await supabase
+                .from('job_services')
+                .select('job_id', { count: 'exact', head: true })
+                .eq('service_id', s.id);
+              return count === null || count > 0 ? s.id : null; // on error keep it: hiding a used service is worse
+            }),
+          )
+        ).filter(Boolean),
+      );
+      return all.filter((s) => s.active || used.has(s.id));
+    };
+    void (isCarasso ? cached(userId, 'jobs:services:carasso', fetchCarassoServices) : cached(userId, 'jobs:services', loadServices)).then(
+      (list) => live && setServices(list ?? []),
+    );
+    return () => {
+      live = false;
+    };
+  }, [userId, isCarasso]);
 
   /* --------------------------------------------------------------- actions */
 
@@ -467,11 +555,6 @@ export default function Jobs() {
   // below can be built once and still call the current closures.
   handlers.current = { saveBillingCode, openDuplicate, siteName, serviceName, crewName, locale: i18n.language };
 
-  const showSiteFilter = canSwitch && (!isCarasso || sites.length > 1);
-  const plan = useMemo(
-    () => gridColumnPlan({ isCarasso, showSite: showSiteFilter, hideNames }),
-    [isCarasso, showSiteFilter, hideNames],
-  );
   const columns = useMemo(() => buildColumns(t, handlers, plan), [t, plan]);
 
   /* What is drawn: the fetched page, one row per service in "separate". */
@@ -545,7 +628,7 @@ export default function Jobs() {
           stickyHeader
           toolbar={
             <div className="space-y-2">
-              <SearchField value={search} onChange={setSearch} label={t('jobs.search')} />
+              <SearchField value={term} onChange={setTerm} label={t('jobs.search')} />
 
               {/* On a phone the six filters were half a screen before the first job:
                   they sit behind one toggle, open by default from `sm` up. */}
@@ -584,7 +667,7 @@ export default function Jobs() {
                 {plan.worker && (
                 <label className="basis-full sm:min-w-40 sm:flex-1 sm:basis-auto">
                   <span className={filterLabelClass}>{t('jobs.worker')}</span>
-                  <Select value={workerFilter} onChange={(e) => setWorkerFilter(e.target.value)}>
+                  <Select value={workerFilter} onChange={(e) => update({ worker: e.target.value })}>
                     <option value="">{t('jobs.allWorkers')}</option>
                     {workers.map((w) => (
                       <option key={w.id} value={w.id}>
@@ -600,7 +683,7 @@ export default function Jobs() {
                     rather than being squeezed in beside the dates. */}
                 <label className="basis-full sm:min-w-40 sm:flex-1 sm:basis-auto">
                   <span className={filterLabelClass}>{t('jobs.service')}</span>
-                  <Select value={serviceFilter} onChange={(e) => setServiceFilter(e.target.value)}>
+                  <Select value={serviceFilter} onChange={(e) => update({ svc: e.target.value })}>
                     <option value="">{t('jobs.allServices')}</option>
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -612,12 +695,12 @@ export default function Jobs() {
 
                 <label className="min-w-36 flex-1 sm:min-w-40">
                   <span className={filterLabelClass}>{t('jobs.from')}</span>
-                  <DateInput value={from} onChange={(e) => setFrom(e.target.value)} />
+                  <DateInput value={from} onChange={(e) => update({ from: e.target.value })} />
                 </label>
 
                 <label className="min-w-36 flex-1 sm:min-w-40">
                   <span className={filterLabelClass}>{t('jobs.to')}</span>
-                  <DateInput value={to} onChange={(e) => setTo(e.target.value)} />
+                  <DateInput value={to} onChange={(e) => update({ to: e.target.value })} />
                 </label>
 
                 {/* A view setting, not a filter: it never counts as "filtered" and
@@ -637,7 +720,7 @@ export default function Jobs() {
                   <input
                     type="checkbox"
                     checked={missingBilling}
-                    onChange={(e) => setMissingBilling(e.target.checked)}
+                    onChange={(e) => update({ billing: e.target.checked ? 'missing' : null })}
                     className="size-5 accent-ink-900"
                   />
                   {t('jobs.onlyMissingBilling')}
@@ -648,12 +731,10 @@ export default function Jobs() {
                     variant="secondary"
                     icon="x"
                     onClick={() => {
-                      setSearch('');
-                      setMissingBilling(false);
-                      setWorkerFilter('');
-                      setServiceFilter('');
-                      setFrom('');
-                      setTo('');
+                      // One URL write (page included), so one load.
+                      setTerm('');
+                      update({ q: null, billing: null, worker: null, svc: null, from: null, to: null });
+                      // Not remembered (ADR-0008 setSiteChoice untouched): the next visit opens on the saved pick.
                       if (showSiteFilter) setSiteFilterState(siteId);
                     }}
                   >
