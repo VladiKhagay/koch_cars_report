@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { cached } from './lookupCache';
 import { supabase } from './supabase';
 import type { StaffMember } from './types';
 
@@ -6,31 +8,25 @@ import type { StaffMember } from './types';
  * Everyone on staff, every site, deactivated included, via `list_staff()` (0019):
  * workers can't read `users` but need colleagues' names.
  *
- * ponytail: fetched once per page load; refetch on mount if mid-shift additions matter.
+ * Shared through the lookup cache (per user, cleared on sign-out); a failed
+ * read is not cached, so the next screen tries again.
  */
-let pending: Promise<StaffMember[]> | null = null;
-
-function loadStaff(): Promise<StaffMember[]> {
-  pending ??= Promise.resolve(supabase.rpc('list_staff')).then(({ data, error }) => {
-    if (error) {
-      pending = null; // let the next screen try again rather than caching a failure
-      return [];
-    }
-    return (data ?? []) as StaffMember[];
-  });
-  return pending;
+async function loadStaff(): Promise<StaffMember[] | null> {
+  const { data, error } = await supabase.rpc('list_staff');
+  return error ? null : ((data ?? []) as StaffMember[]);
 }
 
 export function useStaff(enabled = true): StaffMember[] {
+  const userId = useAuth().appUser?.id;
   const [staff, setStaff] = useState<StaffMember[]>([]);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !userId) return;
     let live = true;
-    void loadStaff().then((list) => live && setStaff(list));
+    void cached(userId, 'staff', loadStaff).then((list) => live && setStaff(list ?? []));
     return () => {
       live = false;
     };
-  }, [enabled]);
+  }, [enabled, userId]);
   return staff;
 }
 

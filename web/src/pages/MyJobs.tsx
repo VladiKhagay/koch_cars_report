@@ -5,7 +5,6 @@
  * because they don't exist server-side yet.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { createColumnHelper, tableFeatures, useTable } from '@tanstack/react-table';
 import { useAuth } from '../context/AuthContext';
@@ -23,6 +22,9 @@ import { monthKey, monthRange, presetFor, rangeFor, type Preset } from '../lib/d
 import { useQueuedJobs } from '../lib/useQueue';
 import { pickableSites, useSiteScope } from '../lib/useSiteScope';
 import { useStaff } from '../lib/useStaff';
+import { readDate, readIds, readPage, readSort, useListParams, writeSort } from '../lib/listParams';
+import { cached } from '../lib/lookupCache';
+import { useMainScrollRestore } from '../lib/useMainScroll';
 import { SERVICE_COLUMNS, type Job, type PhotoKind, type Service } from '../lib/types';
 import Icon from '../components/Icon';
 import MonthNav from '../components/MonthNav';
@@ -249,6 +251,10 @@ const SORTABLE: Record<string, SortKey | undefined> = {
   brand: 'brand',
 };
 
+const SORT_KEYS: readonly SortKey[] = ['created_at', 'plate', 'brand'];
+/** Newest first; the URL carries a sort only when it differs. */
+const DEFAULT_SORT: Sort = { key: 'created_at', asc: false };
+
 export default function MyJobs() {
   const { t, i18n } = useTranslation();
   const { appUser } = useAuth();
@@ -258,8 +264,6 @@ export default function MyJobs() {
 
   const [jobs, setJobs] = useState<Job[]>(NO_ROWS);
   const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(0);
-  const [sort, setSort] = useState<Sort>({ key: 'created_at', asc: false });
   const [loading, setLoading] = useState(true);
   /** The whole catalog, retired services included, so an old job still names its service. `null` until loaded. */
   const [catalog, setCatalog] = useState<Service[] | null>(null);
@@ -273,6 +277,8 @@ export default function MyJobs() {
      job so a late settle can never hold or free another job's panel. */
   const [busyJobId, setBusyJobId] = useState<string | null>(null);
   const holding = busyJobId !== null;
+  const holdingRef = useRef(holding);
+  holdingRef.current = holding;
   /* Which write failed, shown in the open editor; the draft is kept so nothing typed is lost. */
   const [saveError, setSaveError] = useState<'services' | 'job' | null>(null);
   const [, forceTick] = useState(0);
@@ -285,45 +291,47 @@ export default function MyJobs() {
 
   /* ------------------------------------------------------------- filters */
 
-    // Filters live in the URL so they survive the trip into a job and back, and
-    // the view is shareable. Defaults are never written: absent `from` means this month.
-  const [params, setParams] = useSearchParams();
+    // Filters, sort and page live in the URL so they survive a reload and Back/
+    // Forward, and the view is shareable. Defaults are never written: absent
+    // `from` means this month, absent `sort` newest first, absent `page` page 1.
+  const [params, setFilters] = useListParams();
   const thisMonth = useMemo(() => rangeFor('thisMonth'), []);
+  /** A date window; this month is the default, so it is written as no window at all. */
+  const setRange = (r: { from: string; to: string }) =>
+    setFilters(r.from === thisMonth.from && r.to === thisMonth.to ? { from: null, to: null } : { ...r });
   const search = params.get('q') ?? '';
-  const from = params.get('from') || thisMonth.from;
-  const to = params.get('to') || thisMonth.to;
+  const from = readDate(params.get('from')) || thisMonth.from;
+  const to = readDate(params.get('to')) || thisMonth.to;
   const svcParam = params.get('svc') ?? '';
   // Memoised on the raw string so the array identity is stable between renders
   // — it is a dependency of the loader.
-  const serviceIds = useMemo(() => svcParam.split(',').filter(Boolean), [svcParam]);
-
-  const setFilters = useCallback(
-    (patch: Partial<Record<'q' | 'from' | 'to' | 'svc', string | null>>) => {
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          for (const [key, value] of Object.entries(patch)) {
-            if (value) next.set(key, value);
-            else next.delete(key);
-          }
-          return next;
-        },
-        // Replace rather than push: a debounced search would otherwise stack one
-        // history entry per pause in typing, and Back would walk them one by one.
-        { replace: true },
-      );
-    },
-    [setParams],
-  );
+  const serviceIds = useMemo(() => readIds(svcParam), [svcParam]);
+  const page = readPage(params);
+  const sortParam = params.get('sort') ?? '';
+  const sort = useMemo(() => readSort(sortParam, SORT_KEYS, DEFAULT_SORT), [sortParam]);
+  // The loader writes the corrective page after an await: always the latest URL.
+  const setFiltersRef = useRef(setFilters);
+  setFiltersRef.current = setFilters;
 
   // The search box is local so it stays responsive, and reaches the URL — and
   // therefore the database — only once typing pauses.
   const [term, setTerm] = useState(search);
-  useEffect(() => setTerm(search), [search]);
+  // Its own echo from the URL must not overwrite a keystroke typed since (as on /jobs).
+  const lastWrittenRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (search === lastWrittenRef.current) {
+      lastWrittenRef.current = null;
+      return;
+    }
+    setTerm(search);
+  }, [search]);
   useEffect(() => {
     // Held while media uploads: a new search swaps the rows and unmounts the panel.
     if (term === search || holding) return;
-    const id = setTimeout(() => setFilters({ q: term || null }), SEARCH_DEBOUNCE_MS);
+    const id = setTimeout(() => {
+      lastWrittenRef.current = term;
+      setFilters({ q: term || null });
+    }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(id);
   }, [term, search, setFilters, holding]);
 
@@ -338,13 +346,15 @@ export default function MyJobs() {
   const shownMonth = monthKey(from);
   const wholeMonth = from === monthRange(shownMonth).from && to === monthRange(shownMonth).to;
 
+  const seqRef = useRef(0);
   const load = useCallback(async () => {
     if (!appUser) return;
+    const seq = ++seqRef.current;
     setLoading(true);
         /* Narrowed in Postgres so paging sees the right set. `searchColumns` is
            plate and VIN: this view has no billing_code and PostgREST fails the
            whole query on an unknown column. */
-    const { data, count } = await applyJobFilters(
+    const { data, count, error } = await applyJobFilters(
       supabase
         .from('jobs_worker_view')
         .select('*', { count: 'exact' })
@@ -354,6 +364,13 @@ export default function MyJobs() {
       { workerId: appUser.id, from, to, serviceIds, search, searchColumns: ['plate', 'vin'], excludeDeleted: true },
     );
 
+    // An older request answering late must not overwrite the current rows.
+    if (seq !== seqRef.current) return;
+    // A page past the end (stale link, garbage): back to page 1, one corrective fetch.
+    if (page > 0 && (error?.code === 'PGRST103' || (!error && !data?.length))) {
+      setFiltersRef.current({ page: null });
+      return;
+    }
     setJobs(data ?? NO_ROWS);
     setTotal(count ?? 0);
     setLoading(false);
@@ -363,25 +380,44 @@ export default function MyJobs() {
     void load();
   }, [load]);
 
-  // Any change to the filters invalidates the page number and any open editor.
+  useMainScrollRestore(!loading);
+
+  /* Any change to the view (filters, and page or sort, Back/Forward included)
+     closes the open editor, unless a media change is uploading in it (every
+     in-app control is held then; this covers a URL change from outside, e.g.
+     Back/Forward). Such a change closes the editor once the upload settles; an
+     upload settling with nothing changed leaves it open. */
+  const viewChangedRef = useRef(false);
   useEffect(() => {
-    setPage(0);
+    if (holdingRef.current) {
+      viewChangedRef.current = true;
+      return;
+    }
     setEditingId(null);
     // The last export covered the previous window; saying it "downloaded" under
     // a different set of filters claims a file that does not contain these rows.
     setExported(null);
-  }, [from, to, svcParam, search]);
+  }, [from, to, svcParam, search, page, sortParam]);
+  useEffect(() => {
+    if (holding || !viewChangedRef.current) return;
+    viewChangedRef.current = false;
+    setEditingId(null);
+    setExported(null);
+  }, [holding]);
 
   useEffect(() => {
     if (!appUser) return;
-    void supabase
-      .from('services')
-      .select(SERVICE_COLUMNS)
-      .order('sort_order')
-      .then(({ data }) => setCatalog(data ?? []));
+    let live = true;
+    void cached(appUser.id, 'catalog', async () => {
+      const { data, error } = await supabase.from('services').select(SERVICE_COLUMNS).order('sort_order');
+      return error ? null : ((data ?? []) as Service[]);
+    }).then((list) => live && setCatalog(list ?? []));
     // Re-render every 20s so the remaining edit time counts down live.
     const interval = setInterval(() => forceTick((n) => n + 1), 20_000);
-    return () => clearInterval(interval);
+    return () => {
+      live = false;
+      clearInterval(interval);
+    };
   }, [appUser]);
 
   // Names travel with the job's lines (0033), so no catalog lookup and no wait for it.
@@ -507,7 +543,8 @@ export default function MyJobs() {
      bottom of the page and stayed at the bottom. Send them back to the top. */
   function goToPage(next: (p: number) => number) {
     if (holding) return;
-    setPage(next);
+    const p = next(page);
+    setFilters({ page: p > 0 ? String(p + 1) : null }, { keepPage: true });
     setEditingId(null);
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // The shell scrolls <main>, not the window.
@@ -518,8 +555,8 @@ export default function MyJobs() {
     if (holding) return;
     // A new column starts newest-first for dates, A-first for names; the same
     // column flips.
-    setSort((s) => (s.key === key ? { key, asc: !s.asc } : { key, asc: key !== 'created_at' }));
-    setPage(0);
+    const next = sort.key === key ? { key, asc: !sort.asc } : { key, asc: key !== 'created_at' };
+    setFilters({ sort: writeSort(next, DEFAULT_SORT) }); // page drops with it
     setEditingId(null);
   }
 
@@ -561,7 +598,7 @@ export default function MyJobs() {
                 the table shows June to August.
               */}
               {wholeMonth ? (
-                <MonthNav month={shownMonth} onChange={(m) => setFilters(monthRange(m))} />
+                <MonthNav month={shownMonth} onChange={(m) => setRange(monthRange(m))} />
               ) : (
                 <p className="text-center text-sm font-semibold text-ink-900">{rangeLabel}</p>
               )}
@@ -610,9 +647,8 @@ export default function MyJobs() {
                       className="ms-auto"
                       onClick={() => {
                         setTerm('');
-                        // Every filter is a URL parameter, so clearing them all
-                        // is an empty query string — which is the default view.
-                        setParams(new URLSearchParams(), { replace: true });
+                        // Every filter is a URL parameter; the sort is not a filter and stays.
+                        setFilters({ q: null, from: null, to: null, svc: null });
                       }}
                     >
                       {t('jobs.clearFilters')}
@@ -640,7 +676,7 @@ export default function MyJobs() {
                       const next = e.target.value as Preset;
                       // "Custom" is where the two date fields already are — it
                       // selects nothing, it just stops claiming a named window.
-                      if (next !== 'custom') setFilters(rangeFor(next));
+                      if (next !== 'custom') setRange(rangeFor(next));
                     }}
                   >
                     {PRESETS.map((p) => (

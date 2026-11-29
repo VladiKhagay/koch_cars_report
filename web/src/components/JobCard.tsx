@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { FROM_LIST } from '../lib/listParams';
 import { useTranslation } from 'react-i18next';
 import Icon from './Icon';
 import BillingInput from './BillingInput';
@@ -56,6 +57,7 @@ export default function JobCard({
         <div className="flex items-stretch">
           <Link
             to={`/jobs/${job.id}`}
+            state={FROM_LIST}
             className="flex min-h-control-lg min-w-0 flex-1 items-center justify-between gap-3 rounded-xl p-4 active:bg-ink-50"
           >
             <div className="min-w-0 flex-1 space-y-1.5">

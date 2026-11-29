@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { fetchDuplicateSummary, saveBilling, setJobServices } from '../lib/jobs';
@@ -10,6 +10,7 @@ import { stripPlate } from '../lib/vin';
 import { toLocalInput } from '../lib/formatDate';
 import { pickableSites, useSiteScope } from '../lib/useSiteScope';
 import { useStaff } from '../lib/useStaff';
+import { useBack } from '../lib/listParams';
 import { SERVICE_COLUMNS, type ClientPrices, type Job, type PreviousJob, type Service } from '../lib/types';
 import JobMedia from '../components/JobMedia';
 import EditHistory from '../components/EditHistory';
@@ -58,7 +59,8 @@ function StaffJobDetail() {
   const { t, i18n } = useTranslation();
   const { appUser } = useAuth();
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
+  // Back to the list it was opened from (filters, page, scroll), else the dashboard.
+  const back = useBack('/dashboard');
 
   const [job, setJob] = useState<Job | null>(null);
   const [loading, setLoading] = useState(true);
@@ -266,7 +268,7 @@ function StaffJobDetail() {
   }
 
   async function handleDelete() {
-    if (await setDeleted(true)) navigate(-1);
+    if (await setDeleted(true)) back.go('/jobs');
   }
 
   async function handleRestore() {
@@ -294,7 +296,7 @@ function StaffJobDetail() {
           title={t('jobDetail.notFoundTitle')}
           body={t('jobDetail.notFoundBody')}
           action={
-            <Button variant="secondary" icon="chevronLeft" onClick={() => navigate(-1)}>
+            <Button variant="secondary" icon="chevronLeft" onClick={() => back.go()}>
               {t('jobDetail.back')}
             </Button>
           }
@@ -359,6 +361,7 @@ function StaffJobDetail() {
       <div className="space-y-2">
         <Link
           to="/dashboard"
+          onClick={back.onLinkClick}
           className="inline-flex min-h-tap items-center gap-1.5 text-sm font-semibold text-ink-700 hover:text-ink-900"
         >
           <Icon name="chevronLeft" size={18} />

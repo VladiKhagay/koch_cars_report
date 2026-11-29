@@ -21,16 +21,16 @@ export const CARASSO_JOB_COLUMNS =
   'service_name_en, service_name_ru, service_name_he, catalog_number, billing_code, ' +
   'worker_id, coworker_ids, crew, client_unit_price, client_total_price, service_ids, services';
 
-/** Service filter options for Carasso (services itself is closed to it, as it carries pay rates). */
-export async function fetchCarassoServices(): Promise<Pick<CarassoService, 'id' | 'name_en' | 'name_ru' | 'name_he'>[]> {
-  const { data } = await supabase.from('services_carasso').select('id, name_en, name_ru, name_he').order('sort_order');
-  return (data ?? []) as Pick<CarassoService, 'id' | 'name_en' | 'name_ru' | 'name_he'>[];
+/** Service filter options for Carasso (services itself is closed to it, as it carries pay rates). `null` if the read failed. */
+export async function fetchCarassoServices(): Promise<Pick<CarassoService, 'id' | 'name_en' | 'name_ru' | 'name_he'>[] | null> {
+  const { data, error } = await supabase.from('services_carasso').select('id, name_en, name_ru, name_he').order('sort_order');
+  return error ? null : ((data ?? []) as Pick<CarassoService, 'id' | 'name_en' | 'name_ru' | 'name_he'>[]);
 }
 
-/** Worker filter options: the people on Carasso's jobs. Empty while names are hidden. */
-export async function fetchCarassoCrew(): Promise<Pick<StaffMember, 'id' | 'name'>[]> {
+/** Worker filter options: the people on Carasso's jobs. `null` if the read failed. */
+export async function fetchCarassoCrew(): Promise<Pick<StaffMember, 'id' | 'name'>[] | null> {
   const { data, error } = await supabase.rpc('carasso_crew');
-  return error ? [] : ((data ?? []) as Pick<StaffMember, 'id' | 'name'>[]);
+  return error ? null : ((data ?? []) as Pick<StaffMember, 'id' | 'name'>[]);
 }
 
 /* ------------------------------------------------------------ app settings */

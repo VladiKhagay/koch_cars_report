@@ -9,6 +9,7 @@ import {
 } from './workerApi';
 import { VIDEO_PART_BYTES } from './video';
 import { searchTerm } from './search';
+import { UUID } from './uuid';
 import { vinChecksumValid } from './vin';
 import type { Job, JobServiceLine, PhotoKind, PreviousJob, Service } from './types';
 
@@ -552,8 +553,7 @@ export interface JobFilters {
   excludeDeleted?: boolean;
 }
 
-/** workerId goes into a PostgREST `or` string, so only a real UUID may. */
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// workerId goes into a PostgREST `or` string, so only a real UUID may (UUID, lib/listParams.ts).
 
 const DEFAULT_SEARCH_COLUMNS = ['plate', 'vin', 'billing_code'];
 
