@@ -33,3 +33,6 @@ web/.design-sync/compiled.css
 
 # Generated knowledge graph (graphify) — rebuildable, 1.3M with cache
 graphify-out/
+
+# OCR accuracy experiment: contains real plates/VINs, never commit
+ocr-eval/

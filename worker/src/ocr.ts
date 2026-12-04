@@ -8,11 +8,53 @@ import { rateLimited } from './rateLimit';
 export const OCR_REASONS = ['blurry', 'glare', 'dark', 'angle', 'obstructed', 'not_in_frame'] as const;
 export type OcrReason = (typeof OCR_REASONS)[number];
 
-const DEFAULT_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
+// Read model. OCR_MODEL overrides it (rollback: uncomment it in wrangler.toml [vars]).
+const DEFAULT_MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
 
-// Moondream is the only catalogue model with a `detect` task. The read model
-// is swappable via OCR_MODEL.
-const DETECT_MODEL = DEFAULT_MODEL;
+// Moondream is the only catalogue model with a `detect` task.
+const DETECT_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
+
+/**
+ * The read request for a model: Moondream takes its own `query` task, any other
+ * model gets the chat `messages` shape with the same prompt and image.
+ */
+export function buildReadInput(model: string, prompt: string, dataUri: string): Record<string, unknown> {
+  if (model.startsWith('@cf/moondream/')) {
+    return {
+      task: 'query',
+      image: dataUri,
+      question: prompt,
+      reasoning: false,
+      temperature: 0,
+      max_tokens: 64,
+      stream: false,
+    };
+  }
+  return {
+    messages: [
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: dataUri } },
+        ],
+      },
+    ],
+    max_tokens: 64,
+    temperature: 0,
+  };
+}
+
+/** The answer string from an unwrapped read result (Moondream `answer`, chat `response` or `choices[0].message.content`); null if none is a string. */
+export function extractReadAnswer(result: unknown): string | null {
+  if (!result || typeof result !== 'object') return null;
+  const r = result as { answer?: unknown; response?: unknown; choices?: unknown };
+  if (typeof r.answer === 'string') return r.answer;
+  if (typeof r.response === 'string') return r.response;
+  const choice = Array.isArray(r.choices) ? (r.choices[0] as { message?: { content?: unknown } } | undefined) : undefined;
+  const content = choice?.message?.content;
+  return typeof content === 'string' ? content : null;
+}
 
 // Transcription-biased prompts: the model only transcribes, validation below
 // decides what counts as a usable read. The plate is requested as printed
@@ -250,35 +292,38 @@ export async function handleOcr(c: Context<{ Bindings: Env }>) {
       return c.json({ box });
     } catch (err) {
       // Detection is only an optimisation — the client re-reads the full frame.
-      console.error('Workers AI detect error', errMessage(err));
+      console.error('Workers AI detect error', errMessage(err).slice(0, 300));
       return c.json({ box: null });
     }
   }
 
-  let raw = '';
+  const model = c.env.OCR_MODEL || DEFAULT_MODEL;
+  let result: unknown;
   try {
-    const result = await c.env.AI.run(c.env.OCR_MODEL || DEFAULT_MODEL, {
-      task: 'query',
-      image: dataUri,
-      question: PROMPTS[body.kind],
-      reasoning: false,
-      temperature: 0,
-      max_tokens: 64,
-      stream: false,
-    });
-    raw = unwrap<{ answer?: string }>(result).answer ?? '';
+    result = await c.env.AI.run(model, buildReadInput(model, PROMPTS[body.kind], dataUri));
   } catch (err) {
     // OCR is an accelerator, not a dependency: fail cleanly so the client
     // falls back to manual entry.
-    console.error('Workers AI OCR error', errMessage(err));
+    console.error('Workers AI OCR error', errMessage(err).slice(0, 300));
     return c.json({ error: 'ocr_unavailable' }, 502);
   }
+
+  const unwrapped = unwrap<unknown>(result);
+  const answer = extractReadAnswer(unwrapped);
+  if (answer === null) {
+    // Keys only, never values: an unknown response shape must be visible in
+    // the logs instead of passing as "unreadable" forever.
+    const keys = unwrapped && typeof unwrapped === 'object' ? Object.keys(unwrapped).join(',') : typeof unwrapped;
+    console.error('OCR read: no answer field', model, keys);
+  }
+  const raw = answer ?? '';
 
   const outcome = parseOcrAnswer(raw, body.kind);
   // Length only, never the plate/VIN. The image size shows whether the model
   // got a crop (hundreds of KB) or the whole frame (megabytes).
   console.log(
     'OCR read',
+    model,
     body.kind,
     body.image.length,
     outcome.text ? `ok len=${outcome.text.length}` : `unreadable len=${raw.length}`,

@@ -27,6 +27,9 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   currently does a two-step detect → crop → query flow (workers photograph the
   whole car, so the plate is a small patch of the frame). Temporary debug
   logging may still be present in `ocr.ts`.
+  Since the Llama 4 Scout change, Moondream only does detect by default (read
+  is Llama 4 Scout); setting `OCR_MODEL` in `wrangler.toml` [vars] rolls read
+  back to Moondream.
 - Migration `0004` has not been confirmed as applied to the live database.
 - The redesign has not been visually verified by the assistant — browser tooling
   against localhost is blocked in this environment. Visual confirmation is the
