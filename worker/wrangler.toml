@@ -100,6 +100,9 @@ ALLOWED_ORIGINS = "https://app.koch-kcx.app,https://koch-cars-report.vladik14.wo
 # Invite emails link to APP_URL/welcome (must be allowlisted in Supabase
 # Auth -> URL Configuration -> Redirect URLs).
 APP_URL = "https://app.koch-kcx.app"
+# OCR read model (default Llama 4 Scout, see src/ocr.ts). To roll back, uncomment
+# and deploy; a var set only in the dashboard is wiped by the next CI deploy.
+# OCR_MODEL = "@cf/moondream/moondream3.1-9B-A2B"
 
 # Secrets (set with `wrangler secret put <NAME>`, never committed):
 #   SUPABASE_URL               — https://<project-ref>.supabase.co

@@ -11,7 +11,14 @@ Originally Gemini 2.5 Flash. It broke **twice in one session** in production:
 first `gemini-2.5-flash` became unavailable to new users (404), then the
 thinking-budget parameter moved between API versions (`thinkingBudget` is
 2.5-series; 3.x uses `thinkingLevel`). Migrated to Workers AI
-(`@cf/moondream/moondream3.1-9B-A2B`, task=query, 10,000 neurons/day free).
+(`@cf/moondream/moondream3.1-9B-A2B`, task=query, 10,000 neurons/day free) (read model since changed, see the model note below).
+
+*Model note (updated in place 2026-12):* the read model is now Llama 4 Scout
+(`@cf/meta/llama-4-scout-17b-16e-instruct`, chat `messages` request); detect
+(the crop box) stays on Moondream, the only catalogue model with a `detect`
+task. Rollback: uncomment `OCR_MODEL = "@cf/moondream/moondream3.1-9B-A2B"` in
+`worker/wrangler.toml` `[vars]` and deploy (a dashboard-only var is wiped by the
+next CI deploy). Background: `docs/journal/archive/ocr-read-model-switch.md`.
 
 Two wins beyond stability: it removed the last external API key from the
 system, and it put OCR on the same platform as the rest of the infrastructure.

@@ -6,6 +6,7 @@ import { supabase } from '../lib/supabase';
 import type { PreviousJob, Service } from '../lib/types';
 import { describePreviousJob } from '../components/previousJob';
 import { isValidPlate, stripPlate, isValidVinFormat, vinChecksumValid } from '../lib/vin';
+import { ocrNotices } from '../lib/ocrNotices';
 import { ocrPhoto, type OcrReason } from '../lib/workerApi';
 import { findPreviousJob, InvalidJobError, MAX_EXTRA_PHOTOS, serviceTotal, type NewJobPayload } from '../lib/jobs';
 import { formatMoney } from '../components/money';
@@ -222,12 +223,14 @@ export default function NewJob() {
     beginNextCar();
     setForm((f) => ({ ...f, vinPhoto: null }));
     setOcrIssue((i) => ({ ...i, vin: null }));
+    setAutoFilled((a) => ({ ...a, vin: false }));
   }
 
   function removePlatePhoto() {
     beginNextCar();
     setForm((f) => ({ ...f, platePhoto: null }));
     setOcrIssue((i) => ({ ...i, plate: null }));
+    setAutoFilled((a) => ({ ...a, plate: false }));
   }
 
   function addExtraPhoto(blob: Blob) {
@@ -323,6 +326,8 @@ export default function NewJob() {
   const neitherId = vehicle.includes('plateOrVinRequired');
   const vinPhotoMissing = vehicle.includes('vinPhotoRequired');
   const vinChecksumOk = form.vin ? vinChecksumValid(form.vin) : true;
+  /* A suspicious OCR read gets a stronger notice and loses the auto-filled tick. */
+  const ocrNotice = ocrNotices({ plate: form.plate, vin: form.vin, autoFilled });
 
     /** Everything blocking submission, in on-screen order, so Submit never silently does nothing. */
   const problems: { id: ProblemId; label: string; focus: () => void }[] = [];
@@ -636,7 +641,7 @@ export default function NewJob() {
             required={plateRequired}
             optional={!plateRequired}
             hint={
-              autoFilled.plate && (
+              autoFilled.plate && !ocrNotice.plate && (
                 <span className="inline-flex items-center gap-1 font-medium normal-case tracking-normal text-ok-700">
                   <Icon name="check" size={14} />
                   {t('newJob.autoFilled')}
@@ -673,6 +678,7 @@ export default function NewJob() {
                 attempted && (plateIssue || neitherId) ? fieldErrorClass : ''
               }`}
             />
+            {ocrNotice.plate && <FieldNotice>{t(`newJob.${ocrNotice.plate}`)}</FieldNotice>}
           </Field>
 
           <Field
@@ -681,7 +687,7 @@ export default function NewJob() {
             required={vinRequired}
             optional={!vinRequired}
             hint={
-              autoFilled.vin && (
+              autoFilled.vin && !ocrNotice.vin && (
                 <span className="inline-flex items-center gap-1 font-medium normal-case tracking-normal text-ok-700">
                   <Icon name="check" size={14} />
                   {t('newJob.autoFilled')}
@@ -710,7 +716,9 @@ export default function NewJob() {
             />
             {/* Advisory only. An imported vehicle can legitimately fail the
                 checksum, so this warns and never blocks. */}
-            {!vinIssue && !vinChecksumOk && <FieldNotice>{t('newJob.vinChecksumWarning')}</FieldNotice>}
+            {!vinIssue && !vinChecksumOk && (
+              <FieldNotice>{t(ocrNotice.vin ? `newJob.${ocrNotice.vin}` : 'newJob.vinChecksumWarning')}</FieldNotice>
+            )}
           </Field>
 
           {/* Same plate or VIN seen before, at any site: a heads-up with the date,

@@ -100,9 +100,9 @@ Nothing to patch, nothing that pages you at night.
     ▼               ▼
 ┌─────────┐   ┌─────────────────┐
 │ R2      │   │ Workers AI      │
-│ photos  │   │ Moondream OCR   │
-│ 90d TTL │   └─────────────────┘
-└─────────┘
+│ photos  │   │ OCR: Scout read │
+│ 90d TTL │   │ Moondream detect│
+└─────────┘   └─────────────────┘
 ```
 
 **The load-bearing idea: the database is the authorization layer.** Row Level
@@ -199,7 +199,7 @@ car-prep-tracker/
 │   └── wrangler.toml         # frontend deploy (static assets)
 ├── worker/
 │   ├── src/index.ts          # Hono app, CORS, JWKS auth
-│   ├── src/ocr.ts            # Workers AI + pure parseOcrAnswer()
+│   ├── src/ocr.ts            # Workers AI (Scout read, Moondream detect) + pure parseOcrAnswer()
 │   ├── src/upload.ts         # R2 write, RLS-checked
 │   ├── src/videoUpload.ts    # resumable video (R2 multipart), RLS-checked per call
 │   ├── src/photo.ts          # R2 read, RLS-checked

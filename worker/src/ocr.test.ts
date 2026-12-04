@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { normalizePlate, normalizeVin, parseDetectObjects, parseOcrAnswer } from './ocr';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { buildReadInput, extractReadAnswer, handleOcr, normalizePlate, normalizeVin, parseDetectObjects, parseOcrAnswer } from './ocr';
 import { isPhotoKind } from './upload';
 import app from './index';
 
@@ -239,5 +239,208 @@ describe('unauthenticated requests', () => {
   it('leaves the unauthenticated health check alone', async () => {
     const res = await app.request('/health', {}, env);
     expect(res.status).toBe(200);
+  });
+});
+
+describe('buildReadInput — read request per model family', () => {
+  const uri = 'data:image/jpeg;base64,AAAA';
+
+  // OCR_MODEL rollback must send exactly the request Moondream was tuned on, key order included.
+  it.each(['@cf/moondream/moondream3.1-9B-A2B', '@cf/moondream/moondream2'])('%s gets the Moondream query shape', (model) => {
+    expect(JSON.stringify(buildReadInput(model, 'Read it.', uri))).toBe(
+      JSON.stringify({
+        task: 'query',
+        image: uri,
+        question: 'Read it.',
+        reasoning: false,
+        temperature: 0,
+        max_tokens: 64,
+        stream: false,
+      }),
+    );
+  });
+
+  it('gives any other model the chat messages shape with the same prompt and image', () => {
+    expect(buildReadInput('@cf/meta/llama-4-scout-17b-16e-instruct', 'Read it.', uri)).toEqual({
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'Read it.' },
+            { type: 'image_url', image_url: { url: uri } },
+          ],
+        },
+      ],
+      max_tokens: 64,
+      temperature: 0,
+    });
+  });
+});
+
+describe('extractReadAnswer — answer string from each response shape', () => {
+  it('reads Moondream `answer`, chat `response` and OpenAI-style choices', () => {
+    expect(extractReadAnswer({ answer: '12-345-67' })).toBe('12-345-67');
+    expect(extractReadAnswer({ response: '817-07-504' })).toBe('817-07-504');
+    expect(extractReadAnswer({ choices: [{ message: { content: 'WVWZZZ1JZXW000001' } }] })).toBe('WVWZZZ1JZXW000001');
+  });
+
+  it('keeps an empty string answer (unreadable, not unknown shape)', () => {
+    expect(extractReadAnswer({ answer: '' })).toBe('');
+  });
+
+  it('returns null for missing or non-string answers', () => {
+    expect(extractReadAnswer({})).toBeNull();
+    expect(extractReadAnswer(null)).toBeNull();
+    expect(extractReadAnswer('text')).toBeNull();
+    expect(extractReadAnswer({ response: { plate: '1234567' } })).toBeNull();
+    expect(extractReadAnswer({ answer: 42 })).toBeNull();
+    expect(extractReadAnswer({ choices: [] })).toBeNull();
+    expect(extractReadAnswer({ choices: [{ message: { content: ['x'] } }] })).toBeNull();
+    expect(extractReadAnswer({ choices: 'x' })).toBeNull();
+  });
+});
+
+/* ------------------------------------------------- handler: model routing */
+
+const SCOUT = '@cf/meta/llama-4-scout-17b-16e-instruct';
+const MOONDREAM = '@cf/moondream/moondream3.1-9B-A2B';
+
+describe('handleOcr — read model, response shapes and logging', () => {
+  let aiRun: ReturnType<typeof vi.fn>;
+  let logSpy: ReturnType<typeof vi.spyOn>;
+  let errSpy: ReturnType<typeof vi.spyOn>;
+  let role: string;
+
+  beforeEach(() => {
+    role = 'worker';
+    aiRun = vi.fn(async () => ({ result: { response: '' } }));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json([{ id: 'u1', role }])));
+    logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  function call(body: Record<string, unknown>, env: Record<string, unknown> = {}) {
+    const ctx = {
+      env: {
+        SUPABASE_URL: 'https://sb.test',
+        SUPABASE_ANON_KEY: 'anon',
+        OCR_LIMITER: { limit: async () => ({ success: true }) },
+        AI: { run: aiRun },
+        ...env,
+      },
+      get: () => ({ sub: 'user-1' }),
+      req: {
+        header: (k: string) => (k === 'Authorization' ? 'Bearer x' : undefined),
+        json: async () => body,
+      },
+      json: (data: unknown, status = 200) => ({ data, status }),
+    };
+    return handleOcr(ctx as never) as unknown as Promise<{ data: Record<string, unknown>; status: number }>;
+  }
+
+  /** Every console.log/error argument, serialised, for "no plate/VIN in logs" checks. */
+  const logged = () => JSON.stringify([...logSpy.mock.calls, ...errSpy.mock.calls]);
+
+  it.each([{}, { OCR_MODEL: '' }])('reads with Scout and the chat shape by default (env %j)', async (env) => {
+    await call({ image: 'AAAA', kind: 'plate' }, env);
+    expect(aiRun).toHaveBeenCalledTimes(1);
+    const [model, input] = aiRun.mock.calls[0] as [string, Record<string, unknown>];
+    expect(model).toBe(SCOUT);
+    expect(Object.keys(input)).toEqual(['messages', 'max_tokens', 'temperature']);
+    expect(JSON.stringify(input)).toContain('data:image/jpeg;base64,AAAA');
+  });
+
+  it('sends the exact Moondream query shape when OCR_MODEL rolls back to Moondream', async () => {
+    await call({ image: 'AAAA', kind: 'vin', mimeType: 'image/png' }, { OCR_MODEL: MOONDREAM });
+    const [model, input] = aiRun.mock.calls[0] as [string, Record<string, unknown>];
+    expect(model).toBe(MOONDREAM);
+    expect(typeof input.question === 'string' && input.question.length > 0).toBe(true);
+    expect(JSON.stringify(input)).toBe(
+      JSON.stringify({
+        task: 'query',
+        image: 'data:image/png;base64,AAAA',
+        question: input.question,
+        reasoning: false,
+        temperature: 0,
+        max_tokens: 64,
+        stream: false,
+      }),
+    );
+  });
+
+  it('sends the same prompt to Scout as to Moondream', async () => {
+    await call({ image: 'AAAA', kind: 'plate' }, { OCR_MODEL: MOONDREAM });
+    await call({ image: 'AAAA', kind: 'plate' });
+    const question = (aiRun.mock.calls[0][1] as { question: string }).question;
+    const chat = aiRun.mock.calls[1][1] as { messages: { content: { type: string; text?: string }[] }[] };
+    expect(chat.messages[0].content[0]).toEqual({ type: 'text', text: question });
+  });
+
+  it('still detects with Moondream whatever the read model is', async () => {
+    aiRun.mockResolvedValue({ result: { objects: [] } });
+    await call({ image: 'AAAA', kind: 'plate', task: 'detect' }, { OCR_MODEL: SCOUT });
+    expect(aiRun.mock.calls[0][0]).toBe(MOONDREAM);
+    expect((aiRun.mock.calls[0][1] as { task: string }).task).toBe('detect');
+  });
+
+  it.each([
+    ['wrapped chat response', { result: { response: '817-07-504' } }],
+    ['unwrapped chat response', { response: '817-07-504' }],
+    ['OpenAI-style choices', { result: { choices: [{ message: { content: '817-07-504' } }] } }],
+    ['Moondream answer', { result: { answer: '817-07-504' } }],
+  ])('reads the plate from a %s, logging the model but never the plate', async (_name, response) => {
+    aiRun.mockResolvedValue(response);
+    const res = await call({ image: 'AAAA', kind: 'plate' });
+    expect(res).toEqual({ status: 200, data: { text: '81707504', reason: null } });
+    const readLine = logSpy.mock.calls.find((args: unknown[]) => args[0] === 'OCR read');
+    expect(readLine).toContain(SCOUT);
+    expect(logged()).not.toContain('81707504');
+    expect(logged()).not.toContain('817-07-504');
+    expect(errSpy).not.toHaveBeenCalled();
+  });
+
+  it('never logs the VIN on a good read', async () => {
+    aiRun.mockResolvedValue({ result: { response: '1HGCM82633A004352' } });
+    const res = await call({ image: 'AAAA', kind: 'vin' });
+    expect(res.data.text).toBe('1HGCM82633A004352');
+    expect(logged()).not.toContain('1HGCM82633A004352');
+  });
+
+  // AC-13: unknown shape -> keys logged (never values), normal unreadable outcome, not a 500.
+  it.each([
+    ['unknown key', { result: { text: '81707504' } }, 'text'],
+    ['non-string response', { result: { response: { plate: '81707504' } } }, 'response'],
+    ['empty object', {}, ''],
+  ])('resolves a %s to the unreadable outcome and logs keys only', async (_name, response, keys) => {
+    aiRun.mockResolvedValue(response);
+    const res = await call({ image: 'AAAA', kind: 'plate' });
+    expect(res).toEqual({ status: 200, data: parseOcrAnswer('', 'plate') });
+    expect(res.data.text).toBeNull();
+    expect(errSpy).toHaveBeenCalledWith('OCR read: no answer field', SCOUT, keys);
+    expect(logged()).not.toContain('81707504');
+  });
+
+  it('treats a null model result as unreadable, not a crash', async () => {
+    aiRun.mockResolvedValue(null);
+    const res = await call({ image: 'AAAA', kind: 'vin' });
+    expect(res).toEqual({ status: 200, data: parseOcrAnswer('', 'vin') });
+    expect(errSpy).toHaveBeenCalledWith('OCR read: no answer field', SCOUT, 'object');
+  });
+
+  it('answers 502 ocr_unavailable when the model call throws', async () => {
+    aiRun.mockRejectedValue(new Error('upstream'));
+    const res = await call({ image: 'AAAA', kind: 'plate' });
+    expect(res).toEqual({ status: 502, data: { error: 'ocr_unavailable' } });
+  });
+
+  it('refuses a read-only role before spending a model call', async () => {
+    role = 'carasso';
+    const res = await call({ image: 'AAAA', kind: 'plate' });
+    expect(res.status).toBe(403);
+    expect(aiRun).not.toHaveBeenCalled();
   });
 });
