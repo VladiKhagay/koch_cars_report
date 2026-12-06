@@ -781,6 +781,19 @@ describe('applyJobFilters', () => {
     expect(applyJobFilters(recorder(), { serviceIds: [], siteId: null, search: '  ' }).calls).toEqual([]);
   });
 
+  /* Export's customer report passes { siteId, serviceIds } on both the jobs_carasso
+     and jobs_manager paths: an empty pick must leave the query exactly as before
+     (site only), a non-empty one must add one any-match after the site. */
+  it('export filters: empty services adds no overlaps; picked services combine with the site', () => {
+    expect(applyJobFilters(recorder(), { siteId: 'site-1', serviceIds: [] }).calls).toEqual([['eq', 'site_id', 'site-1']]);
+    expect(applyJobFilters(recorder(), { siteId: null, serviceIds: [] }).calls).toEqual([]);
+    expect(applyJobFilters(recorder(), { siteId: 'site-1', serviceIds: ['a', 'b'] }).calls).toEqual([
+      ['eq', 'site_id', 'site-1'],
+      ['overlaps', 'service_ids', 'a|b'],
+    ]);
+    expect(applyJobFilters(recorder(), { siteId: null, serviceIds: ['a'] }).calls).toEqual([['overlaps', 'service_ids', 'a']]);
+  });
+
   it('widens each date to its full local day, both ends inclusive', () => {
     const q = applyJobFilters(recorder(), { from: '2026-03-01', to: '2026-03-31' });
     expect(q.calls.map((c) => c[0])).toEqual(['gte', 'lte']);

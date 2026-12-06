@@ -134,6 +134,11 @@ the same query under three different identities.
   totals summed; separate is one row per service (in exports, with that line's
   client price or pay share). Paging and counts stay per job. Remembered per browser; exports follow it. Managers always see
   grouped.
+- Customer report export: optional filter by one or more services (none picked
+  = all), combined with the site picker (all sites or one). Only the chosen
+  services' lines go in the file; grouped rows re-sum client prices over those
+  lines (NULL if any is unpriced). Admin, manager and Carasso. Payment sheet is
+  not filtered.
 - Analytics for managers (own site) and admins (site picker), with date range,
   worker and service filters, and XLSX stats export. Per-service charts count
   each service; job and car counts count each job once.

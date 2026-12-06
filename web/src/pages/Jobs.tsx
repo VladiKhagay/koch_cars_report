@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { serviceName as localizedServiceName } from '../lib/serviceName';
 import { serviceLabel, useServiceRowMode, type ServiceRowMode } from '../lib/serviceRows';
-import { applyJobFilters, fetchDuplicateSummary, saveBilling, submitterName } from '../lib/jobs';
+import { applyJobFilters, fetchDuplicateSummary, fetchFilterServices, saveBilling, submitterName } from '../lib/jobs';
 import {
   CARASSO_JOBS_VIEW,
   CARASSO_JOB_COLUMNS,
@@ -436,32 +436,7 @@ export default function Jobs() {
     if (!userId) return;
     let live = true;
     // Cached with its per-retired-service counts: those run once per user, not per visit.
-    const loadServices = async () => {
-      const { data, error } = await supabase
-        .from('services')
-        .select('id,name_en,name_ru,name_he,active')
-        .is('deleted_at', null)
-        .order('sort_order');
-      if (error) return null;
-      const all = data ?? [];
-      const retired = all.filter((s) => !s.active);
-      const used = new Set(
-        (
-          await Promise.all(
-            retired.map(async (s) => {
-              // Any line on any job (0033), not just a job's first service.
-              const { count } = await supabase
-                .from('job_services')
-                .select('job_id', { count: 'exact', head: true })
-                .eq('service_id', s.id);
-              return count === null || count > 0 ? s.id : null; // on error keep it: hiding a used service is worse
-            }),
-          )
-        ).filter(Boolean),
-      );
-      return all.filter((s) => s.active || used.has(s.id));
-    };
-    void (isCarasso ? cached(userId, 'jobs:services:carasso', fetchCarassoServices) : cached(userId, 'jobs:services', loadServices)).then(
+    void (isCarasso ? cached(userId, 'jobs:services:carasso', fetchCarassoServices) : cached(userId, 'jobs:services', fetchFilterServices)).then(
       (list) => live && setServices(list ?? []),
     );
     return () => {
