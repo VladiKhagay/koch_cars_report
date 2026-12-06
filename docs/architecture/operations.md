@@ -34,3 +34,4 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
 - The redesign has not been visually verified by the assistant — browser tooling
   against localhost is blocked in this environment. Visual confirmation is the
   user's.
+- No e2e harness exists, so the story DoD's "e2e tests pass" can't be met. Adding one (e.g. Playwright) is a new dependency: needs a decision.

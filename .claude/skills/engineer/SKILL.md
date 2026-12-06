@@ -104,6 +104,9 @@ Keep a ledger: `id · source · class (defect | regression | security | unmet-AC
 
 - Run the applicable checks listed in `CLAUDE.md` (web and/or worker)
   yourself and read the output.
+- Any edit made after the Phase C reviewers finished (yours included) is
+  unreviewed: before merge, send the committed branch (`git diff main...HEAD`)
+  to `code-reviewer` once more.
 - Walk every AC against the actual code or test output, and mark it verified,
   or unverified with the reason.
 - Read the full `git diff` for unintended changes. Check that the docs the

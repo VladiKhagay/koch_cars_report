@@ -13,8 +13,9 @@ Loaded when touching `web/src/`. Background: [ADR-0006](../../docs/decisions/000
 - Icons only through `components/Icon.tsx`. Pages never import `lucide-react` directly.
 - Every interactive element clears a 44px tap target. `Badge` is never an action. Destructive actions go through `ConfirmAction`.
 - Contrast is computed: `ink-500` is the lightest text token; `ink-400` is never text. Brand grey is not a UI border.
-- Every string goes through i18n in **both** `locales/en.json` and `locales/ru.json`; Russian uses `_one/_few/_many/_other` plurals. Leave room for longer Russian copy.
+- Every string goes through i18n in **all three** of `locales/en.json`, `ru.json` and `he.json` (`locales.test.ts` checks parity); Russian uses `_one/_few/_many/_other` plurals, Hebrew `_one/_two/_other`. Leave room for longer Russian copy.
 - OCR is an accelerator: every failure path resolves to manual entry, never a blocked form.
 - Offline queue: job entries go first; a video failure never blocks a job.
 - `xlsx` is pinned to the SheetJS CDN tarball 0.20.3. Don't move it back to the npm registry.
+- `lookupCache.cached()`: one key, one exported loader. Two screens caching different query shapes under the same key get whichever loaded first.
 - Missing UI guards are cosmetic; real permission checks are RLS (don't add client-only "security").
