@@ -528,7 +528,15 @@
     "saveLayout": "Save as the layout",
     "layoutInSettings": "Layout in Settings",
     "serviceRows": "Jobs with several services",
-    "serviceRowsHelp": "One row per job lists its services together; one row per service gives each its own row. Remembered on this browser."
+    "serviceRowsHelp": "One row per job lists its services together; one row per service gives each its own row. Remembered on this browser.",
+    "services": "Services in this file",
+    "servicesHint": "None selected = all services. Pick some to export only those services' work.",
+    "servicesAll": "All",
+    "servicesCount_one": "{{count}} selected",
+    "servicesCount_other": "{{count}} selected",
+    "periodCoversServices": "Covers jobs from {{from}} to {{to}}, only: {{services}}.",
+    "servicesFailed": "Couldn't load the services list — the file will include all services.",
+    "emptyServices": "No jobs with the selected services in that date range — nothing to export."
   },
   "admin": {
     "users": "Users",

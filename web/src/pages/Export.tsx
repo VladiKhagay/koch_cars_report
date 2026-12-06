@@ -21,17 +21,29 @@ import {
   CARASSO_JOBS_VIEW,
   CARASSO_JOB_COLUMNS,
   fetchAppSettings,
+  fetchCarassoServices,
   saveCustomerReportLayout,
 } from '../lib/carasso';
 import { availableColumns, type ColumnConfig, type ExportLang } from '../lib/reportConfig';
 import { staffNames, useStaff } from '../lib/useStaff';
-import type { AppUser, CarassoJob } from '../lib/types';
+import type { AppUser, CarassoJob, Service } from '../lib/types';
 import ReportColumns from '../components/ReportColumns';
 import StatusBanner from '../components/StatusBanner';
 import Icon from '../components/Icon';
 import WorkerPicker from '../components/WorkerPicker';
-import { customerRows, mergeColumnSubset, paymentJobs, paymentJobsFilter, type PaymentFetchedJob } from './exportColumns';
-import { submitterName } from '../lib/jobs';
+import {
+  customerRows,
+  mergeColumnSubset,
+  narrowCarassoJob,
+  onlyLines,
+  paymentJobs,
+  paymentJobsFilter,
+  type PaymentFetchedJob,
+} from './exportColumns';
+import { applyJobFilters, fetchFilterServices, submitterName } from '../lib/jobs';
+import { cached } from '../lib/lookupCache';
+import { serviceName } from '../lib/serviceName';
+import ServiceChips from '../components/ServiceChips';
 import {
   Button,
   Card,
@@ -184,6 +196,28 @@ export default function Export() {
 
   const selectedWorker = workers.find((w) => w.id === workerId);
 
+  /* The customer report's service filter: none picked = every service. Same
+     option lists as the jobs grid (Carasso's never touches `services`, which carries pay). */
+  const [serviceIds, setServiceIds] = useState<string[]>([]);
+  const [services, setServices] = useState<Pick<Service, 'id' | 'name_en' | 'name_ru' | 'name_he'>[] | null>(null);
+  const [servicesFailed, setServicesFailed] = useState(false);
+  const userId = appUser?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void (isCarasso ? cached(userId, 'jobs:services:carasso', fetchCarassoServices) : cached(userId, 'jobs:services', fetchFilterServices)).then(
+      (list) => {
+        if (!live) return;
+        setServicesFailed(!list);
+        setServices(list ?? []);
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [userId, isCarasso]);
+  const chosenServices = (services ?? []).filter((s) => serviceIds.includes(s.id));
+
   /** Both bounds are inclusive local calendar days, as in the jobs grid. */
   function bounds() {
     return {
@@ -211,28 +245,38 @@ export default function Export() {
         .order('created_at', { ascending: true })
         .order('id', { ascending: true })
         .range(start, start + CHUNK - 1);
-      if (siteId) query = query.eq('site_id', siteId);
+      // Any-match on `service_ids`; skipped when nothing is picked.
+      query = applyJobFilters(query, { siteId, serviceIds });
       const { data, error } = await query;
       if (error) return null;
       const page = (data ?? []) as unknown as (CarassoJob | FetchedJob)[];
-      if (isAdmin || isCarasso) all.push(...customerRows(page as CarassoJob[], mode));
+      if (isAdmin || isCarasso)
+        all.push(
+          ...customerRows(
+            (page as CarassoJob[]).map((j) => narrowCarassoJob(j, serviceIds)).filter((j): j is CarassoJob => j !== null),
+            mode,
+          ),
+        );
       else
         all.push(
-          ...(page as FetchedJob[]).map((j) => ({
-            created_at: j.created_at,
-            plate: j.plate,
-            vin: j.vin,
-            brand: j.brand,
-            billing_code: j.billing_code,
-            site: j.site,
-            worker_price: 0,
-            // Names only: the view's lines carry pay, which never goes in this file.
-            service: exportService(j.services),
-            // Everyone who worked the car, submitter first: "Dana, Avi".
-            worker: {
-              name: [submitterName(j, j.worker?.name ?? ''), ...staffNames(staff, j.coworker_ids)].filter(Boolean).join(', '),
-            },
-          })),
+          ...(page as FetchedJob[])
+            // Only the picked services' names; a job with none of them left is not in the file.
+            .filter((j) => !serviceIds.length || onlyLines(j.services, serviceIds).length > 0)
+            .map((j) => ({
+              created_at: j.created_at,
+              plate: j.plate,
+              vin: j.vin,
+              brand: j.brand,
+              billing_code: j.billing_code,
+              site: j.site,
+              worker_price: 0,
+              // Names only: the view's lines carry pay, which never goes in this file.
+              service: exportService(onlyLines(j.services, serviceIds)),
+              // Everyone who worked the car, submitter first: "Dana, Avi".
+              worker: {
+                name: [submitterName(j, j.worker?.name ?? ''), ...staffNames(staff, j.coworker_ids)].filter(Boolean).join(', '),
+              },
+            })),
         );
       if (page.length < CHUNK) return all;
     }
@@ -420,7 +464,47 @@ export default function Export() {
 
         {settingsFailed && <StatusBanner tone="error">{t('common.error')}</StatusBanner>}
 
-        {period && <PeriodLine>{t('export.periodCovers', period)}</PeriodLine>}
+        {period && (
+          <PeriodLine>
+            {chosenServices.length
+              ? t('export.periodCoversServices', {
+                  ...period,
+                  services: chosenServices.map((s) => serviceName(s, i18n.language)).join(', '),
+                })
+              : t('export.periodCovers', period)}
+          </PeriodLine>
+        )}
+
+        {/* Which services go in this file. Hidden only when there is nothing to pick. */}
+        {servicesFailed ? (
+          <StatusBanner tone="warning">{t('export.servicesFailed')}</StatusBanner>
+        ) : (
+          services &&
+          services.length > 0 && (
+            <details className="rounded-xl border border-line bg-surface">
+              <summary className="flex min-h-control cursor-pointer items-center justify-between gap-3 px-4 text-sm font-semibold text-ink-900">
+                <span>{t('export.services')}</span>
+                <span className="font-medium text-ink-600">
+                  {chosenServices.length ? t('export.servicesCount', { count: chosenServices.length }) : t('export.servicesAll')}
+                </span>
+              </summary>
+              <div className="space-y-3 border-t border-line p-4">
+                <p className="text-sm text-ink-600">{t('export.servicesHint')}</p>
+                <ServiceChips
+                  label={t('export.services')}
+                  services={services}
+                  selected={serviceIds}
+                  onToggle={(id) => {
+                    // A run in flight keeps the filter it started with; its result must not be relabelled.
+                    if (busy) return;
+                    setServiceIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+                    setResult((r) => (r?.for === 'customer' ? null : r));
+                  }}
+                />
+              </div>
+            </details>
+          )
+        )}
 
         {/* This download's columns. Everyone may toggle them for this file; only
             an admin can keep them as the layout (and reorder). */}
@@ -466,7 +550,9 @@ export default function Export() {
           </details>
         )}
 
-        {result?.for === 'customer' && <ResultBanner result={result} />}
+        {result?.for === 'customer' && (
+          <ResultBanner result={result} emptyMessage={serviceIds.length ? t('export.emptyServices') : undefined} />
+        )}
 
         <Button
           size="lg"

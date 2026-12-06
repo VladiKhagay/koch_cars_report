@@ -1,5 +1,5 @@
 import type { ColumnConfig } from '../lib/reportConfig';
-import { exportService, type ExportJob } from '../lib/exports';
+import { exportService, fromCents, toCents, type ExportJob } from '../lib/exports';
 import { expandJobRows, type ServiceRowMode } from '../lib/serviceRows';
 import type { CarassoJob, JobServiceLine } from '../lib/types';
 import { lineShareFor, shareFor } from '../lib/jobs';
@@ -46,6 +46,42 @@ export function customerRows(jobs: CarassoJob[], mode: ServiceRowMode): ExportJo
       client_total_price: line ? line.client_total_price : r.client_total_price,
     };
   });
+}
+
+/** A job's service lines narrowed to the export's service filter. No filter (empty) = every line. */
+export function onlyLines<L extends { service_id: string }>(lines: L[] | null | undefined, ids: string[]): L[] {
+  if (!ids.length) return lines ?? [];
+  return (lines ?? []).filter((l) => ids.includes(l.service_id));
+}
+
+/** Sum of line prices in cents; NULL if any line has none (as 0033's job_client_prices_refresh). */
+function sumPrices(values: (number | null)[]): number | null {
+  if (values.some((v) => v === null)) return null;
+  return fromCents(values.reduce((cents: number, v) => cents + toCents(v), 0));
+}
+
+/**
+ * A `jobs_carasso` row narrowed to the export's service filter: only the chosen
+ * lines, with client totals re-summed over them. `null` if none of its lines
+ * match (the caller drops it). No filter returns the very same row.
+ */
+export function narrowCarassoJob(job: CarassoJob, ids: string[]): CarassoJob | null {
+  if (!ids.length) return job;
+  const kept = onlyLines(job.services, ids);
+  if (!kept.length) return null;
+  return {
+    ...job,
+    services: kept,
+    service_ids: kept.map((l) => l.service_id),
+    client_unit_price: sumPrices(kept.map((l) => l.client_unit_price)),
+    client_total_price: sumPrices(kept.map((l) => l.client_total_price)),
+    // The joined columns name every service; blank them so no fallback can print the unchosen ones.
+    service_id: null,
+    service_name_en: null,
+    service_name_ru: null,
+    service_name_he: null,
+    catalog_number: null,
+  };
 }
 
 /** A `jobs_manager` row as fetched for the payment sheet: the view's own service lines, not yet the sheet's. */

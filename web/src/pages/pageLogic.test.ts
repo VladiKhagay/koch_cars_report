@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { carassoRow, gridColumnPlan, gridRows, managerRow } from './jobsGrid';
-import { customerRows, mergeColumnSubset, paymentJobs, paymentJobsFilter } from './exportColumns';
+import { customerRows, mergeColumnSubset, narrowCarassoJob, onlyLines, paymentJobs, paymentJobsFilter } from './exportColumns';
 import { countRows, workerKey } from './statsSource';
 import { lineWrites, missingServices, planJobEdit, type JobFieldDraft, type JobFieldsBase } from './jobDetailLines';
 import { toLocalInput } from '../lib/formatDate';
 import { describePreviousJob } from '../components/previousJob';
 import type { CarassoJob, JobDailyStat, JobDailyTotal } from '../lib/types';
-import { buildCustomerReport, buildWorkerPaymentReport, type Cell } from '../lib/exports';
+import { buildCustomerReport, buildWorkerPaymentReport, exportService, type Cell } from '../lib/exports';
 import { availableColumns, CUSTOMER_COLUMNS, resolveCustomerColumns } from '../lib/reportConfig';
 import { shareFor, submitterName } from '../lib/jobs';
 
@@ -592,5 +592,151 @@ describe('payment sheet filter (0040)', () => {
   /* A typed-name job is owned by the manager who logged it, but its pay is nobody's. */
   it("takes the person's own jobs only without a typed name, and every job they co-worked", () => {
     expect(paymentJobsFilter('u1')).toBe('and(worker_id.eq.u1,worker_label.is.null),coworker_ids.cs.{u1}');
+  });
+});
+
+describe('customer report service filter', () => {
+  const narrow = (j: CarassoJob, ids: string[]) => narrowCarassoJob(j, ids);
+
+  it('no filter: the same row, and customerRows output unchanged in both modes', () => {
+    expect(narrow(twoLines, [])).toBe(twoLines);
+    for (const mode of ['grouped', 'separate'] as const)
+      expect(customerRows([narrow(twoLines, [])!], mode)).toEqual(customerRows([twoLines], mode));
+  });
+
+  it('grouped [a]: only that service\'s names and prices', () => {
+    const [row, ...rest] = customerRows([narrow(twoLines, ['a'])!], 'grouped');
+    expect(rest).toHaveLength(0);
+    expect(row.service).toEqual({ name_en: 'Wash', name_he: 'שטיפה', catalog_number: 'X1' });
+    expect([row.client_unit_price, row.client_total_price]).toEqual([10, 50]);
+  });
+
+  it('a kept line with no price makes that total NULL, not 0', () => {
+    const j: CarassoJob = { ...twoLines, services: [twoLines.services![0], { ...twoLines.services![1], client_total_price: null }] };
+    expect([narrow(j, ['b'])!.client_unit_price, narrow(j, ['b'])!.client_total_price]).toEqual([20, null]);
+    // Both kept: unit summed, total NULL because one is.
+    const both = narrow(j, ['a', 'b'])!;
+    expect([both.client_unit_price, both.client_total_price]).toEqual([30, null]);
+  });
+
+  it('hidden prices (every line NULL) stay NULL', () => {
+    const lines = twoLines.services!.map((l) => ({ ...l, client_unit_price: null, client_total_price: null }));
+    const n = narrow({ ...twoLines, services: lines }, ['a', 'b'])!;
+    expect([n.client_unit_price, n.client_total_price]).toEqual([null, null]);
+  });
+
+  it('sums in cents: 0.1 + 0.2 is 0.3', () => {
+    const lines = twoLines.services!.map((l, i) => ({ ...l, client_unit_price: i ? 0.2 : 0.1, client_total_price: i ? 0.2 : 0.1 }));
+    expect(narrow({ ...twoLines, services: lines }, ['a', 'b'])!.client_total_price).toBe(0.3);
+  });
+
+  it('separate [a]: only that service\'s row', () => {
+    const rows = customerRows([narrow(twoLines, ['a'])!], 'separate');
+    expect(rows.map((r) => [r.service?.catalog_number, r.client_unit_price, r.client_total_price])).toEqual([['X1', 10, 50]]);
+  });
+
+  it('no kept lines (or no lines at all) drops the job; the joined columns can never leak', () => {
+    expect(narrow(twoLines, ['zzz'])).toBeNull();
+    expect(narrow({ ...job, services: [] }, ['a'])).toBeNull();
+    const { services: _s, ...older } = twoLines;
+    expect(narrow(older, ['a'])).toBeNull();
+    const n = narrow(twoLines, ['a'])!;
+    expect([n.service_name_en, n.service_name_he, n.catalog_number]).toEqual([null, null, null]);
+  });
+
+  it('onlyLines (manager path): picked names only; empty filter keeps every line', () => {
+    const lines = [{ service_id: 'a', name_en: 'Wash' }, { service_id: 'b', name_en: 'Polish' }];
+    expect(onlyLines(lines, ['b']).map((l) => l.name_en)).toEqual(['Polish']);
+    expect(onlyLines(lines, [])).toBe(lines);
+    expect(onlyLines(null, ['a'])).toEqual([]);
+  });
+});
+
+describe('customer report service filter — edge cases (test-engineer)', () => {
+  const threeLines: CarassoJob = {
+    ...twoLines,
+    id: 'j3',
+    service_ids: ['a', 'b', 'c'],
+    client_unit_price: 35,
+    client_total_price: 87.5,
+    services: [
+      ...twoLines.services!,
+      { service_id: 'c', name_en: 'Tint', name_ru: null, name_he: 'כהה', catalog_number: 'X3', client_unit_price: 5, client_total_price: 7.5 },
+    ],
+  };
+  const allCols = resolveCustomerColumns({ columns: CUSTOMER_COLUMNS.map((key) => ({ key, visible: true })) });
+
+  it('keeps the job\'s own line order whatever order the services were ticked in', () => {
+    const ab = narrowCarassoJob(threeLines, ['c', 'a'])!;
+    expect(ab.services!.map((l) => l.service_id)).toEqual(['a', 'c']);
+    expect(ab.service_ids).toEqual(['a', 'c']);
+    expect(narrowCarassoJob(threeLines, ['a', 'c'])).toEqual(ab);
+  });
+
+  it('grouped [a, c] of three: joined names and summed prices of exactly those two', () => {
+    const [row] = customerRows([narrowCarassoJob(threeLines, ['a', 'c'])!], 'grouped');
+    expect(row.service).toEqual({ name_en: 'Wash, Tint', name_he: 'שטיפה, כהה', catalog_number: 'X1, X3' });
+    expect([row.client_unit_price, row.client_total_price]).toEqual([15, 57.5]);
+  });
+
+  it('separate [a, c] of three: one row per kept line with that line\'s own prices', () => {
+    const rows = customerRows([narrowCarassoJob(threeLines, ['a', 'c'])!], 'separate');
+    expect(rows.map((r) => [r.service?.catalog_number, r.client_unit_price, r.client_total_price])).toEqual([
+      ['X1', 10, 50],
+      ['X3', 5, 7.5],
+    ]);
+  });
+
+  it('selecting every service: same prices as the view\'s own totals', () => {
+    const n = narrowCarassoJob(threeLines, ['a', 'b', 'c'])!;
+    expect([n.client_unit_price, n.client_total_price]).toEqual([35, 87.5]);
+  });
+
+  it('does not mutate the fetched row', () => {
+    const before = structuredClone(threeLines);
+    narrowCarassoJob(threeLines, ['b']);
+    expect(threeLines).toEqual(before);
+  });
+
+  it('a page of jobs: non-matching jobs dropped, matching ones narrowed (as Export maps them)', () => {
+    const page = [threeLines, { ...twoLines, id: 'j2' }, { ...job, id: 'j0', service_ids: ['z'], services: [{ ...twoLines.services![0], service_id: 'z' }] }];
+    const kept = page.map((j) => narrowCarassoJob(j, ['c'])).filter((j): j is CarassoJob => j !== null);
+    expect(kept.map((j) => j.id)).toEqual(['j3']);
+  });
+
+  /* The file itself, not just the rows: no unchosen service name, catalog number or price anywhere,
+     and the footer total is the kept lines' sum (both modes). */
+  it('the sheet never prints an unchosen service, and its total is the kept lines\' sum', () => {
+    for (const mode of ['grouped', 'separate'] as const) {
+      const sheet = buildCustomerReport(customerRows([narrowCarassoJob(threeLines, ['b'])!], mode), allCols, 'en-GB', 'en');
+      const cells = sheet.flat().map(String).join(' | ');
+      for (const gone of ['Wash', 'Tint', 'X1', 'X3', 'שטיפה', 'כהה']) expect(cells).not.toContain(gone);
+      expect(cells).toContain('Polish');
+      expect(sheet[sheet.length - 1]).toContain(30);
+    }
+  });
+
+  it('hidden prices (0038) still print no price with a filter on', () => {
+    const cols = availableColumns(allCols, { role: 'carasso', hideWorkerNames: false, hideClientPrices: true, multiSite: false });
+    const hidden = { ...threeLines, client_unit_price: null, client_total_price: null, services: threeLines.services!.map((l) => ({ ...l, client_unit_price: null, client_total_price: null })) };
+    const n = narrowCarassoJob(hidden, ['a'])!;
+    expect([n.client_unit_price, n.client_total_price]).toEqual([null, null]);
+    const grid = buildCustomerReport(customerRows([n], 'grouped'), cols, 'en-GB', 'en');
+    expect(grid[0].some((h) => /Client/.test(String(h)))).toBe(false);
+  });
+
+  it('a zero-priced kept line sums as 0, not NULL', () => {
+    const free = { ...twoLines, services: [{ ...twoLines.services![0], client_unit_price: 0, client_total_price: 0 }, twoLines.services![1]] };
+    expect(narrowCarassoJob(free, ['a'])!.client_total_price).toBe(0);
+  });
+
+  it('manager path: only picked names reach the row; a job with none left is excluded', () => {
+    const lines = [
+      { service_id: 'a', name_en: 'Wash', name_he: 'שטיפה', catalog_number: 'X1' },
+      { service_id: 'b', name_en: 'Polish', name_he: null, catalog_number: 'X2' },
+    ];
+    expect(exportService(onlyLines(lines, ['b']))).toEqual({ name_en: 'Polish', name_he: 'Polish', catalog_number: 'X2' });
+    expect(exportService(onlyLines(lines, []))).toEqual(exportService(lines));
+    expect(onlyLines(lines, ['zzz'])).toHaveLength(0);
   });
 });

@@ -592,3 +592,34 @@ export function applyJobFilters<Q extends JobQuery<Q>>(query: Q, filters: JobFil
 
   return q;
 }
+
+/**
+ * Service filter options for staff (Jobs grid, Export). The catalog the job form
+ * writes; a retired (inactive) service stays listed only if some job used it.
+ * `null` if the read failed. Callers cache it per user (`jobs:services`).
+ */
+export async function fetchFilterServices() {
+  const { data, error } = await supabase
+    .from('services')
+    .select('id,name_en,name_ru,name_he,active')
+    .is('deleted_at', null)
+    .order('sort_order');
+  if (error) return null;
+  const all = data ?? [];
+  const retired = all.filter((s) => !s.active);
+  const used = new Set(
+    (
+      await Promise.all(
+        retired.map(async (s) => {
+          // Any line on any job (0033), not just a job's first service.
+          const { count } = await supabase
+            .from('job_services')
+            .select('job_id', { count: 'exact', head: true })
+            .eq('service_id', s.id);
+          return count === null || count > 0 ? s.id : null; // on error keep it: hiding a used service is worse
+        }),
+      )
+    ).filter(Boolean),
+  );
+  return all.filter((s) => s.active || used.has(s.id));
+}

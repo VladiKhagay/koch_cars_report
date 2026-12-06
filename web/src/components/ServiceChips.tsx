@@ -4,7 +4,7 @@ import { serviceName } from '../lib/serviceName';
 import Icon from './Icon';
 
 interface Props {
-  services: Service[];
+  services: Pick<Service, 'id' | 'name_en' | 'name_ru' | 'name_he'>[];
   /** The chosen services, in any order. Empty before anything is picked. */
   selected: string[];
   onToggle: (serviceId: string) => void;

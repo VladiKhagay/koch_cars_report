@@ -299,11 +299,11 @@ export function buildWorkerPaymentReport(
  * sheet whose subtotals don't add to its total. Convert once at the edge, sum
  * integers, convert back once.
  */
-function toCents(amount: number | null | undefined): number {
+export function toCents(amount: number | null | undefined): number {
   return Math.round((amount ?? 0) * 100);
 }
 
-function fromCents(cents: number): number {
+export function fromCents(cents: number): number {
   return cents / 100;
 }
 
