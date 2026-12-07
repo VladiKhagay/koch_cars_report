@@ -122,8 +122,27 @@ Replay, same 40 jobs, full pipeline (detect → read → whole-photo retry on em
 |---|---|---|---|
 | Crop at production size (old) | 40/40 | 24/40 | ~141 |
 | Crop resized to 1024 wide | 40/40 | 25/40 | ~112 |
-| **Crop resized to 768 wide (shipped)** | 40/40 | 25/40 | **~93** |
+| **Crop resized to 768 wide (proposed, branch `perf/ocr-crop-768`)** | 40/40 | 25/40 | **~93** |
 | No detect, whole photo 1600px | 38/40 | 25/40 | ~101 |
 | No detect, whole photo 1024px | 36/40 | 22/40 | ~91 |
 
-Change: `cropToBox` resizes the crop to 768px wide in both directions (`cropOutputSize`). Skipping detect was rejected (plates worse, not cheaper). Limitation: stored photos are 1920px, not camera originals; confirm the live per-job cost in Workers AI analytics after deploy.
+Change: `cropToBox` resizes the crop to 768px wide in both directions (`cropOutputSize`), with `imageSmoothingQuality = 'high'`. Skipping detect was rejected (plates worse, not cheaper).
+
+How the rows were made: the "production size" row is a **cost proxy**: the stored-photo crop was upscaled to the width the old code would send from a 3000×4000 original (`max(1024, crop width × 4000/1920)`, median 1808px). Its cost matches live (~141 vs 140–150 neurons/job); its pixels carry no extra detail. The 768/1024 rows resize the stored crop.
+
+### Advocate challenge (2026-12-07)
+| # | Point | Disposition |
+|---|---|---|
+| A1 | The ~141 row can't come from the old code on 1920px photos | **Accepted:** explained above (cost proxy, upscaled). |
+| A2 | Replay never shrank a real camera original; aliasing untested; VIN 24/25/25 is within noise | **Accepted as residual risk.** Production's 768 crop is a downscale of a sharper original, so it holds at least the detail of the replay's crop (itself cut from a browser-downscaled 1920 copy). One-pass shrink aliasing is mitigated by `imageSmoothingQuality = 'high'`. Checked after deploy (below). |
+| A3 | Width-only sizing leaves height unbounded (tall boxes) | **Rejected with data:** 4 of 80 replay crops were taller than wide (up to 768×8350); Scout billed them 24–49 neurons, no more than a normal crop (it resizes internally). Scaling by the long side would shrink a portrait VIN sticker to ~100px wide. |
+| A4 | Whole-photo retry still sends up to 2560px/4MB | **Rejected for now:** whole-frame reads cost ~49 neurons at 1024, 1600 and 2560px alike (internal resize), so capping saves little and may cost the last-rung rescue. |
+| A5 | The point is the 10k free line, not money; 1024 is the safe fallback | **Accepted:** 768 is the only measured size keeping a ~92-job day under 10k (~8.6k vs ~10.3k at 1024). |
+| A6 | Accuracy drops are silent; need a before/after check | **Accepted:** plan below. |
+| A7 | Table said "shipped" before merge | **Fixed.** |
+
+### After deploy
+- Deploy Web ran (check the Actions run; LESSONS #7). Old PWA bundles keep the old crop until the service worker updates, so judge from day 2.
+- Worker logs, `OCR read` lines: image length for crop reads drops from hundreds of KB to tens of KB (proves phones run the new build); the ok/unreadable ratio per kind stays at the pre-deploy week's level.
+- Workers AI analytics: neurons per job ~90–100 (from ~145) over a week.
+- Any accuracy complaint or worse ratio: `git revert` the commit and deploy, or raise the width to 1024 (~112/job).
