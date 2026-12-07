@@ -18,6 +18,10 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   until then).
 - Migrations are applied by hand in the Supabase SQL editor. There is no
   migration runner — check what is actually applied before assuming.
+- **Local stack:** `docker compose up -d` from `car-prep-tracker/` runs this
+  checkout's web (localhost:5173) and Worker (localhost:8787) against the
+  Supabase project in `web/.env.local`, which is **production data**: anything
+  entered there is real. Stop it with `docker compose down` from the same folder.
 
 ---
 

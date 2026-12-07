@@ -1,6 +1,6 @@
 # Brief: Workers meal-voucher report
 
-Status: built 2026-12-07 on feat/meal-vouchers (uncommitted); migration 0044 applied and verified by the user 2026-12-07.
+Status: shipped 2026-12-07 (PR #11, merge `65990a9`); migration 0044 applied and verified. Journal: `docs/journal/2026-12-07-meal-vouchers.md`.
 
 ## Goal
 Each site's manager (and any admin) keeps a monthly count of meal vouchers per worker, including themselves, and exports it at month end for the accounting department.

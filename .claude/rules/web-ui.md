@@ -18,4 +18,5 @@ Loaded when touching `web/src/`. Background: [ADR-0006](../../docs/decisions/000
 - Offline queue: job entries go first; a video failure never blocks a job.
 - `xlsx` is pinned to the SheetJS CDN tarball 0.20.3. Don't move it back to the npm registry.
 - `lookupCache.cached()`: one key, one exported loader. Two screens caching different query shapes under the same key get whichever loaded first.
+- Debounced saves, queues and other stateful logic go in a plain `lib/` module with unit tests (as `mealSaveQueue.ts`), not inside a page: there is no DOM test environment, so logic left in a component is untested.
 - Missing UI guards are cosmetic; real permission checks are RLS (don't add client-only "security").
