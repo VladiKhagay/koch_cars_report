@@ -14,3 +14,7 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 7 | Pushing to `main` didn't deploy the frontend (one-time upload project). If prod "remains as it was", check the workflow ran. | none (fixed by `deploy-web.yml`) | [operations](../architecture/operations.md) |
 | 8 | Migrations are applied by hand; never assume one is live. | rule | `.claude/rules/migrations.md`; [operations](../architecture/operations.md) |
 | 9 | Client-sent prices can be PATCHed by a worker inside the edit window; RLS is row-level, not column-level. Stamp prices by trigger. | rule | `.claude/rules/migrations.md` |
+| 10 | `.overlaps(col, [])` matches nothing: an "empty = all" filter must skip it. Use `applyJobFilters`. | check | `web/src/lib/jobs.test.ts` |
+| 11 | Client-side re-sums of prices follow the DB NULL-if-any rule and add in cents (`toCents`/`fromCents`). | check | `web/src/pages/pageLogic.test.ts` |
+| 12 | One `cached()` key, one loader: different query shapes under one key poison each other. | rule | `.claude/rules/web-ui.md` |
+| 13 | Edits after the independent review ship unreviewed; re-review the committed branch before merge. | rule | `.claude/skills/engineer/SKILL.md` (Phase E) |
