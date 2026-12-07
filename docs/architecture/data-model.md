@@ -24,6 +24,9 @@ app_settings(key, value)  -- admin switches: hide_worker_names, hide_client_pric
 photos(id, job_id, kind[plate|vin|extra_1..5|video], r2_key, expires_at,
        removed_at)            -- tombstone (0034): slot removed by a manager/admin
 audit_log(id, job_id, user_id, action, changes_jsonb, at)   -- trigger-written (0034)
+meal_roster(id, site_id, name, created_at, deleted_at)  -- per-site voucher names, soft delete (0044)
+meal_counts(roster_id, month, count)   -- PK (roster_id, month); month = the 1st, 0..999 (0044)
+meal_audit(id, site_id, roster_id, month, user_id, action, changes, at)  -- trigger-written, SQL editor only (0044)
 ```
 
 **Sites: rename, disable, delete (0041).** Everything refers to a site by id,
@@ -229,6 +232,31 @@ down loses every label (those jobs then count as the submitter's own pay) and
 keeps the `list_staff` fix. Run `supabase/verify_0040.sql`; behaviour in
 `supabase/scenarios_0040.sql` (branch DB only).
 
+**Meal vouchers (0044).** Each site keeps a roster of free-text names (not
+app users) and a voucher count per name per month, exported at month end for
+accounting (`/meals`; `web/src/lib/meals.ts`). Names: 1..60 characters, the
+`jobs.worker_label` character rules, no leading/trailing whitespace (NBSP and
+the other spaces JS `trim()` strips), unique among a site's live names
+case-insensitively (23505). Delete is soft, stamped `now()` by the guard
+(a client-sent time is ignored); a deleted name is never restored or re-dated
+(22023) — typing it again adds a fresh row, and old counts stay on the old id.
+A rename changes past months (typo fix). Counts: one row per name per month
+(no row = 0), month the 1st, 0..999; a month after the current Israel-time
+month is refused for signed-in callers (22023); `roster_id`/`month` never
+change on UPDATE (22023); past months stay editable (no lock). A deleted name
+shows in a month only where its count is above 0. Every manager/admin change
+goes to `meal_audit` (who, when, `{col: {from, to}}`) by trigger; it has no
+policy or grant, so it is read in the SQL editor. RLS: admin any site, manager
+own site, nobody else; no DELETE for anyone. Every FK to `sites` stays NO
+ACTION, so a site with roster or audit rows cannot be deleted (disable it).
+Last write wins on a count.
+
+**Deploy order: 0044 -> web** (the old web never reads these tables).
+**Rollback: redeploy the previous web and KEEP the tables** (accounting data
+and its audit). The commented DOWN is only for a database with no real data.
+Run `supabase/verify_0044.sql`; behaviour in `supabase/scenarios_0044.sql`
+(branch DB only).
+
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.
 
@@ -242,9 +270,12 @@ to **nobody** — historical jobs must keep resolving their service references.
   add/replace/remove media, read the job's edit history, fill billing codes, view photos, export, analytics, manage services, activate and
   deactivate *worker-role* users at their site. Can submit jobs (0040): as
   themselves at any site, under a typed name at their own site, or for an
-  active worker of their own site at their own site.
+  active worker of their own site at their own site. Keeps their site's
+  meal-voucher roster and monthly counts (0044).
 - **admin** — all sites, plus user/site management and invitations; moves any
   job to any site (0043; a worker only their own, in the window, 0043). Can submit
-  jobs for any active worker or under a typed name, at any site (0040).
+  jobs for any active worker or under a typed name, at any site (0040). Meal
+  vouchers at any site, plus the all-sites export (0044). Workers and Carasso
+  have no meal access.
 
 All of it enforced by RLS policies and `security definer` RPCs, not by the UI.

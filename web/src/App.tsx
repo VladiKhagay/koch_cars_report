@@ -18,6 +18,7 @@ import JobDetail from './pages/JobDetail';
 import Export from './pages/Export';
 import Team from './pages/Team';
 import Services from './pages/Services';
+import Meals from './pages/Meals';
 import AdminUsers from './pages/admin/Users';
 import AdminSites from './pages/admin/Sites';
 import AdminSettings from './pages/admin/Settings';
@@ -59,6 +60,7 @@ export default function App() {
             <Route path="/analytics" element={<ProtectedRoute roles={ROUTE_ROLES.analytics}><Analytics /></ProtectedRoute>} />
             <Route path="/team" element={<ProtectedRoute roles={ROUTE_ROLES.team}><Team /></ProtectedRoute>} />
             <Route path="/services" element={<ProtectedRoute roles={ROUTE_ROLES.services}><Services /></ProtectedRoute>} />
+            <Route path="/meals" element={<ProtectedRoute roles={ROUTE_ROLES.meals}><Meals /></ProtectedRoute>} />
             <Route path="/admin/users" element={<ProtectedRoute roles={ROUTE_ROLES.admin}><AdminUsers /></ProtectedRoute>} />
             <Route path="/admin/sites" element={<ProtectedRoute roles={ROUTE_ROLES.admin}><AdminSites /></ProtectedRoute>} />
             <Route path="/admin/settings" element={<ProtectedRoute roles={ROUTE_ROLES.admin}><AdminSettings /></ProtectedRoute>} />

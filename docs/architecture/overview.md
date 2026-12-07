@@ -158,7 +158,7 @@ Plain SQL, applied in order via the Supabase SQL editor.
 |---|---|
 | `0001_init.sql` | Tables, RLS policies, `current_app_user()`, `jobs_worker_view` |
 | `0002_catalog_numbers_and_stats.sql` | `services.catalog_number` (unique until 0017), monthly/service stat views |
-| `0003_tighten_worker_job_select.sql` | **Security fix** (see SECURITY-NOTES §13), `find_recent_duplicate()` |
+| `0003_tighten_worker_job_select.sql` | **Security fix** (see SECURITY-NOTES §14), `find_recent_duplicate()` |
 | `0004_user_mgmt_services_softdelete_stats.sql` | Service soft-delete, `update_my_name()`, `set_user_active()`, `job_daily_stats` |
 | `0033_multi_service_jobs.sql` | `job_services` + `job_service_client_prices` (per-line price snapshots, backfilled), `create_job()` / `set_job_services()`, `job_service_lines`, `job_daily_totals`; `job_daily_stats` per service; drops `job_service_stats` |
 | `0034_manager_full_edit.sql` | `photos.removed_at` tombstone, `photos_update` (manager/admin), `can_view_photo()`, duplicate flag re-run on plate/VIN/date edits, `audit_log` written by triggers (`audit_diff()`), `audit_log_insert` dropped |
@@ -170,6 +170,7 @@ Plain SQL, applied in order via the Supabase SQL editor.
 | `0040_staff_submit_for_worker.sql` | Managers/admins submit jobs: `jobs.worker_label` (1..60 chars, no control/zero-width/bidi chars), `jobs_insert` widened for on-behalf submits, `jobs_guard_worker_label` trigger, 10-arg `create_job(..., p_worker_label)`, stats views put a labelled job's submitter row under `worker_id` NULL, `worker_label` on `jobs_manager` / `jobs_worker_view` / daily stats, label in `jobs_carasso.crew`, `create_on_behalf` audit row, `jobs_audit` logs the label, `list_staff` regression fix. Run `supabase/verify_0040.sql`; behaviour in `supabase/scenarios_0040.sql` |
 | `0042_site_vehicle_id_rules.sql` | Per-site rules: `sites.vin_rule` (default `required`) and `sites.plate_rule` (default `optional`), each `required`/`optional`; `jobs.vin` nullable again; `jobs_plate_or_vin_chk` restored; `jobs_insert` = 0041 AND the site's rules (blank counts as missing) AND a plate or a VIN. Run `supabase/verify_0042.sql`; behaviour in `supabase/scenarios_0042.sql` |
 | `0043_guard_site_move.sql` | Who moves a job: `jobs_guard_site` (BEFORE UPDATE) raises 42501 on a `site_id` change unless the caller is an admin, or the job's worker in the 15-minute window moving it to an active site whose VIN/plate rules it meets; managers cannot (supersedes 0019's manager move). Job Detail shows the site picker to admins only. Run `supabase/verify_0043.sql`; behaviour in `supabase/scenarios_0043.sql` |
+| `0044_meal_vouchers.sql` | Meal vouchers: `meal_roster` (per-site free-text names, 1..60 chars, `worker_label` character rules, trimmed, unique live name per site case-insensitive, soft delete, no un-delete), `meal_counts` (PK name+month, month = the 1st, 0..999, no future month in Israel time, key never changes), `meal_audit` (trigger-written, SQL editor only). RLS: admin any site, manager own site; no DELETE. Run `supabase/verify_0044.sql`; behaviour in `supabase/scenarios_0044.sql` |
 
 ### Infrastructure
 - **Cloudflare Workers static assets** hosts the frontend (project
@@ -213,7 +214,7 @@ car-prep-tracker/
 
 `/login` · `/welcome` (set password from invite) · `/profile`
 **worker:** `/new` `/mine` `/stats` `/lookup` (partial plate/VIN lookup, 4+ characters, via `lookup_vehicle`, 0018/0037 — no submitter shown) — **manager+admin:** `/dashboard`
-`/jobs` (grid; Carasso too, read-only) `/jobs/:id` `/export` `/analytics` `/services` — **manager:** `/team` —
+`/jobs` (grid; Carasso too, read-only) `/jobs/:id` `/export` `/analytics` `/services` `/meals` (meal vouchers, 0044; admins via the Admin tabs) — **manager:** `/team` —
 **admin:** `/admin/users` `/admin/sites`
 
 List URL params (`web/src/lib/listParams.ts`; the source of truth, so Back from a job restores the view; defaults are never written, garbage reads as the default): `/jobs` takes `q`, `billing=missing`, `from`/`to` (YYYY-MM-DD), `worker` and `svc` (one UUID each), `page` (1-based); `/mine` takes `q`, `from`/`to`, `svc` (comma-separated UUIDs), `sort` (`plate|brand|created_at`, `-` prefix = descending), `page`. The admin's site pick is not a param (localStorage, ADR-0008). Scroll position is restored per history entry (`lib/useMainScroll.ts`, sessionStorage); lookup lists (staff, sites, services, worker filter) are cached per user for 5 minutes and cleared on sign-out, user change or role change (`lib/lookupCache.ts`), job rows never.

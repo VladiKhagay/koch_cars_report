@@ -30,7 +30,8 @@
     "account": "Account",
     "mainNav": "Main navigation",
     "skipToContent": "Skip to content",
-    "lookup": "Car lookup"
+    "lookup": "Car lookup",
+    "meals": "Meals"
   },
   "welcome": {
     "title": "Welcome",
@@ -593,7 +594,8 @@
       "optional": "Optional"
     },
     "sitesRulesSummary": "VIN: {{vin}} · Plate: {{plate}}",
-    "sitesRulesSaved": "Rules saved"
+    "sitesRulesSaved": "Rules saved",
+    "meals": "Meals"
   },
   "common": {
     "cancel": "Cancel",
@@ -700,5 +702,35 @@
     "sent": "If that email has an account, a reset link is on its way. Check your inbox (and spam).",
     "error": "Couldn't send the link — try again in a minute.",
     "back": "Back to sign in"
+  },
+  "meals": {
+    "title": "Meal vouchers",
+    "subtitle": "Vouchers per person for the month. No entry counts as 0.",
+    "addPlaceholder": "Name",
+    "add": "Add name",
+    "rename": "Rename",
+    "save": "Save",
+    "delete": "Delete",
+    "deleteConfirm": "Delete {{name}}? They leave the list. Months where they already have vouchers keep those counts.",
+    "duplicateName": "That name is already on this site’s list.",
+    "invalidName": "Enter a name of 1 to 60 characters.",
+    "saveFailed": "Couldn’t save. Check your connection and try again.",
+    "countSaveFailed": "Couldn’t save {{name}}’s count. Check your connection and try again.",
+    "futureMonth": "Future months can’t be filled in yet.",
+    "countLabel": "Vouchers for {{name}}",
+    "decrease": "One fewer for {{name}}",
+    "increase": "One more for {{name}}",
+    "total_one": "Total: {{count}} voucher",
+    "total_other": "Total: {{count}} vouchers",
+    "exportTitle": "Export for accounting",
+    "downloadMonth": "Download {{month}}",
+    "downloadAllSites": "Download all sites",
+    "nothingToExport": "No vouchers in the month shown: nothing to export.",
+    "emptyRoster": "No names yet. Add the people who get meal vouchers at this site.",
+    "noSite": "No site to show",
+    "noSiteBody": "Your account has no site, or the site list didn’t load. Ask an admin, or try again.",
+    "deletedHint": "Deleted: shown because it has vouchers in the month shown.",
+    "editNames": "Edit names",
+    "doneEditing": "Done"
   }
 }

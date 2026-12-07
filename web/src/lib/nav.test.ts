@@ -25,7 +25,7 @@ describe('navItemsFor', () => {
   it('demotes the manager screens that are visited weekly, not hourly', () => {
     const { primary, secondary } = navItemsFor('manager', t);
     const paths = (items: { to: string }[]) => items.map((i) => i.to);
-    expect(paths(secondary)).toEqual(['/team', '/services', '/new']);
+    expect(paths(secondary)).toEqual(['/team', '/services', '/meals', '/new']);
     expect(paths(primary)).not.toContain('/team');
     expect(paths(primary)).not.toContain('/services');
   });
