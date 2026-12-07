@@ -18,3 +18,8 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 11 | Client-side re-sums of prices follow the DB NULL-if-any rule and add in cents (`toCents`/`fromCents`). | check | `web/src/pages/pageLogic.test.ts` |
 | 12 | One `cached()` key, one loader: different query shapes under one key poison each other. | rule | `.claude/rules/web-ui.md` |
 | 13 | Edits after the independent review ship unreviewed; re-review the committed branch before merge. | rule | `.claude/skills/engineer/SKILL.md` (Phase E) |
+| 14 | PostgREST upserts send every column, so column grants don't protect key columns; guard them with a BEFORE UPDATE trigger (0044). | rule | `.claude/rules/migrations.md` |
+| 15 | Raw invisible characters in SQL get stripped silently and defeat verify scripts (0044); agent file tools also turn `\u` into raw characters. | check | `web/src/lib/sqlInvisibleChars.test.ts` |
+| 16 | Try a migration and the client's real queries on a throwaway Postgres + PostgREST in Docker before handing it over. | rule | `.claude/rules/migrations.md` |
+| 17 | Stateful save/queue logic inside a page is untested (no DOM test environment); keep it in a `lib/` module with unit tests. | rule | `.claude/rules/web-ui.md` |
+| 18 | The repo's `docker-compose.yml` is the local stack, and it runs against prod data. | rule | [operations](../architecture/operations.md) §8 |
