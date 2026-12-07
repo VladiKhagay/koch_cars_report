@@ -665,7 +665,59 @@ Accepted (lead decision):
 
 ---
 
-## 13. Past findings and standing rules (moved from CONTEXT.md §6)
+## 13. Meal vouchers: roster and monthly counts (migration 0044)
+
+- **Access matrix (RLS, not the UI).** `meal_roster` and `meal_counts`:
+  SELECT / INSERT / UPDATE for an active admin (any site) or an active manager
+  whose `users.site_id` is the row's site (counts: through their roster row),
+  in USING and WITH CHECK. Workers, Carasso, deactivated users, a manager
+  with no site: no rows; INSERT refused (42501); UPDATE matches 0 rows. anon:
+  every privilege revoked.
+- **No hard delete.** No DELETE policy, and DELETE / TRUNCATE / REFERENCES /
+  TRIGGER revoked from `authenticated` on both tables: a hard delete raises
+  42501 for every API role. Deletion is `deleted_at`, which
+  `meal_roster_guard` stamps with the server's `now()` whatever the client
+  sends (no backdating); once set it never changes: un-delete or re-dating is
+  refused (22023).
+- **Column grants.** `meal_roster`: insert `(site_id, name)`, update `(name,
+  deleted_at)` only, so a name never moves to another site and `id` /
+  `created_at` / a pre-set `deleted_at` cannot be written (42501).
+  `meal_counts` keeps table-level insert/update (PostgREST upsert writes every
+  column); `meal_counts_guard` (BEFORE, security invoker) refuses a changed
+  `roster_id` or `month` (IS DISTINCT FROM, so an upsert re-sending its key
+  passes) with 22023.
+- **Future months, Israel time.** `meal_counts_guard` refuses a month after
+  `date_trunc('month', now() at time zone 'Asia/Jerusalem')` for any signed-in
+  caller (`auth.uid()` not null); no-JWT callers (SQL editor, service role)
+  are not restricted, as 0021/0043. Past months stay editable by design (no
+  lock); the audit trail is the control.
+- **Audit.** `meal_roster_audit` / `meal_counts_audit` (AFTER, security
+  definer, `search_path = public`, `audit_diff` from 0034) write `meal_audit`
+  for every manager/admin change: `meal_name_add` / `meal_name_update` /
+  `meal_name_delete` / `meal_count`, with user, time and from/to. `meal_audit`
+  has RLS on, no policy and no grant to `authenticated` or `anon`: read in the
+  SQL editor only. EXECUTE on all four new functions revoked from `public`
+  and `anon` (N-1).
+- **Input.** Names: 1..60 characters, the `jobs.worker_label` refused set
+  (control, soft hyphen, zero-width, bidi marks), no outer whitespace; unique
+  live name per site, case-insensitive (relies on `lower()` folding Cyrillic
+  under the DB's `lc_ctype`; verify_0044 checks it).
+  Counts 0..999, month the 1st (CHECKs).
+- **Accepted.** Last write wins on a count (two people editing the same cell
+  at once: the later save stands, both are audited). Sites with meal rows can
+  no longer be hard-deleted (FKs NO ACTION, as verify_0041 requires); disable
+  them instead.
+
+- [ ] Deploy order: **0044 -> web**.
+- [ ] Run `supabase/verify_0044.sql` (read-only): every row `ok`.
+- [ ] Optional, local/branch database only: `supabase/scenarios_0044.sql`
+      (impersonates users, ends in ROLLBACK).
+- [ ] Rollback: redeploy the previous web; **keep the tables** (accounting
+      data and audit). The commented DOWN only for a database with no real data.
+
+---
+
+## 14. Past findings and standing rules (moved from CONTEXT.md §6)
 
 Two real findings were found and fixed in review; both are worth remembering
 because the same mistake is easy to re-introduce.

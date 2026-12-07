@@ -11,15 +11,21 @@ export default function MonthNav({
   month,
   onChange,
   className = '',
+  max,
+  disabled = false,
 }: {
   /** `yyyy-mm`. */
   month: string;
   onChange: (month: string) => void;
   className?: string;
+  /** Latest month that can be opened, `yyyy-mm`; defaults to the device's current month. */
+  max?: string;
+  /** Freeze the month (both arrows and the picker). */
+  disabled?: boolean;
 }) {
   const { t } = useTranslation();
   // Nothing has been logged in a month that hasn't started.
-  const currentMonth = monthKey(dayKey(new Date()));
+  const currentMonth = max ?? monthKey(dayKey(new Date()));
 
   return (
     <div className={`flex items-center gap-2 ${className}`}>
@@ -27,6 +33,7 @@ export default function MonthNav({
         icon="chevronLeft"
         variant="secondary"
         label={t('myJobs.prevMonth')}
+        disabled={disabled}
         onClick={() => onChange(shiftMonth(month, -1))}
       />
       <input
@@ -34,6 +41,7 @@ export default function MonthNav({
         value={month}
         max={currentMonth}
         aria-label={t('myJobs.month')}
+        disabled={disabled}
         onChange={(e) => e.target.value && onChange(e.target.value)}
         className={`${fieldClass} flex-1 text-center font-semibold`}
       />
@@ -41,7 +49,7 @@ export default function MonthNav({
         icon="chevronRight"
         variant="secondary"
         label={t('myJobs.nextMonth')}
-        disabled={month >= currentMonth}
+        disabled={disabled || month >= currentMonth}
         onClick={() => onChange(shiftMonth(month, 1))}
       />
     </div>

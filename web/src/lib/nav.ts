@@ -35,6 +35,8 @@ export const ROUTE_ROLES = {
   analytics: ['manager', 'admin'],
   team: ['manager'],
   services: ['manager', 'admin'],
+  /** Meal-voucher counts (0044): a manager their site, an admin any site. */
+  meals: ['manager', 'admin'],
   admin: ['admin'],
 } as const satisfies Record<string, readonly UserRole[]>;
 
@@ -68,12 +70,13 @@ export function navItemsFor(role: UserRole | undefined, t: (key: string) => stri
       secondary: [
         { to: '/team', label: t('nav.team'), icon: 'users' },
         { to: '/services', label: t('nav.services'), icon: 'tag' },
+        { to: '/meals', label: t('nav.meals'), icon: 'utensils' },
         { to: '/new', label: t('nav.newJob'), icon: 'camera' },
       ],
     };
   }
   if (role === 'admin') {
-    // Admins reach services and sites through the Admin tabs, so nothing here
+    // Admins reach services, sites and meals through the Admin tabs, so nothing here
     // needs demoting — this is already exactly five.
     return {
       primary: [

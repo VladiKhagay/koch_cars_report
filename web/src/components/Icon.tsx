@@ -28,6 +28,7 @@ import {
   Info,
   LayoutDashboard,
   Menu,
+  Minus,
   List,
   Lock,
   LogOut,
@@ -41,6 +42,7 @@ import {
   Trash2,
   Upload,
   User,
+  Utensils,
   Users,
   Video,
   WifiOff,
@@ -87,7 +89,9 @@ export type IconName =
   | 'eye'
   | 'eyeOff'
   | 'settings'
-  | 'calendar';
+  | 'calendar'
+  | 'utensils'
+  | 'minus';
 
 const ICONS: Record<IconName, LucideIcon> = {
   camera: Camera,
@@ -129,6 +133,8 @@ const ICONS: Record<IconName, LucideIcon> = {
   eyeOff: EyeOff,
   settings: Settings,
   calendar: Calendar,
+  utensils: Utensils,
+  minus: Minus,
 };
 
 /**

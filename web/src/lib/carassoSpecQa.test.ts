@@ -132,7 +132,7 @@ describe('route guards', () => {
     expect(ROUTE_ROLES.workerScreens).toEqual(['worker']);
     expect(ROUTE_ROLES.admin).toEqual(['admin']);
     expect(ROUTE_ROLES.team).toEqual(['manager']);
-    for (const n of ['dashboard', 'analytics', 'services'] as const) expect([...ROUTE_ROLES[n]]).toEqual(['manager', 'admin']);
+    for (const n of ['dashboard', 'analytics', 'services', 'meals'] as const) expect([...ROUTE_ROLES[n]]).toEqual(['manager', 'admin']);
     expect(allowed('jobs', 'worker')).toBe(false);
     expect(allowed('export', 'worker')).toBe(false);
   });
@@ -148,7 +148,7 @@ describe('route guards', () => {
     const pathRoles: Record<string, keyof typeof ROUTE_ROLES> = {
       '/new': 'newJob', '/mine': 'workerScreens', '/stats': 'workerScreens', '/lookup': 'workerScreens',
       '/dashboard': 'dashboard', '/jobs': 'jobs', '/export': 'export', '/analytics': 'analytics',
-      '/team': 'team', '/services': 'services', '/admin/users': 'admin',
+      '/team': 'team', '/services': 'services', '/meals': 'meals', '/admin/users': 'admin',
     };
     for (const r of roles) {
       const nav = navItemsFor(r, t);
