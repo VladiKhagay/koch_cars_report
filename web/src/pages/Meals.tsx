@@ -18,6 +18,7 @@ import {
   SectionHeading,
   Select,
   fieldClass,
+  fieldSkin,
 } from '../components/ui';
 import { downloadWorkbook } from '../lib/excelFile';
 import { formatDate } from '../lib/formatDate';
@@ -319,7 +320,7 @@ export default function Meals() {
               value={siteId ?? ''}
               onChange={(e) => setSiteId(e.target.value)}
               disabled={exporting !== null}
-              className="w-auto max-w-44 sm:max-w-none"
+              className="w-full sm:w-auto"
             >
               {sites.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -397,7 +398,7 @@ export default function Meals() {
                   onDelete={remove}
                 />
               ) : (
-                <li key={row.id} className="flex items-center gap-3 px-4 py-2">
+                <li key={row.id} className="flex items-center gap-3 px-4 py-2.5">
                   <div className="min-w-0 flex-1">
                     <p className={`break-words font-medium ${row.deleted ? 'text-ink-600 line-through' : 'text-ink-900'}`}>
                       {row.name}
@@ -422,7 +423,7 @@ export default function Meals() {
                       aria-label={t('meals.countLabel', { name: row.name })}
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => setCount(row, Number(e.target.value.replace(/\D/g, '')))}
-                      className={`${fieldClass} w-16 px-1 text-center font-semibold tabular-nums`}
+                      className={`h-control w-14 shrink-0 ${fieldSkin} px-1 text-center text-base font-semibold tabular-nums`}
                     />
                     <IconButton
                       icon="plus"
