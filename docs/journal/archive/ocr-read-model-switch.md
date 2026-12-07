@@ -111,3 +111,19 @@ Constraints: no deploy/commit/push without the user's OK; prompts unchanged; log
 - Latency (crop reads): p50 0.6s, p95 1.0s, max 1.5s → no client timeout needed (P4).
 - Cost: crop read ~19 neurons (~760 prompt tokens); 2560px full-frame read ~49 neurons, 1.4s; a 4000×5333 (3.4MB) image is accepted (~5s). Expected per job ≤ today's ~130.
 - Review ledger: code-review #3 (photo removal kept the OCR notice) fixed; security #2 (error log length) fixed; docs #5/#6 fixed; code-review #1 (numeric `response`) refuted by replay; #4 (late OCR overwrites typing) pre-existing, out of scope; security #1 (usage alert) → user action before deploy.
+
+## 7. Follow-up: crop size (2026-12-07)
+
+After the switch, production reads cost ~46 neurons against ~19 in the replay (live: ~140–150 neurons per job). Cause: `cropToBox` only ever upscaled, so a crop cut from a 4000px camera original stayed 1500–2000px wide, and Scout bills by image size.
+
+Replay, same 40 jobs, full pipeline (detect → read → whole-photo retry on empty), stored 1920px photos:
+
+| Read input | Plates | VINs | Neurons/job |
+|---|---|---|---|
+| Crop at production size (old) | 40/40 | 24/40 | ~141 |
+| Crop resized to 1024 wide | 40/40 | 25/40 | ~112 |
+| **Crop resized to 768 wide (shipped)** | 40/40 | 25/40 | **~93** |
+| No detect, whole photo 1600px | 38/40 | 25/40 | ~101 |
+| No detect, whole photo 1024px | 36/40 | 22/40 | ~91 |
+
+Change: `cropToBox` resizes the crop to 768px wide in both directions (`cropOutputSize`). Skipping detect was rejected (plates worse, not cheaper). Limitation: stored photos are 1920px, not camera originals; confirm the live per-job cost in Workers AI analytics after deploy.

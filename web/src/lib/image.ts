@@ -98,20 +98,30 @@ export function normalizeBox(box: DetectBox, srcW: number, srcH: number): Detect
   return { x0: box.x0 / srcW, y0: box.y0 / srcH, x1: box.x1 / srcW, y1: box.y1 / srcH };
 }
 
-/** Crops to the detected box and upscales so the plate fills the model's frame. */
-export async function cropToBox(file: File | Blob, box: DetectBox, outWidth = 1024): Promise<Blob> {
+/**
+ * Output size for a crop: always `outWidth` wide, up or down. The read model bills
+ * by image size, and a crop cut from a 4000px camera original was ~2x the cost of a
+ * 768px one with no accuracy gain (40-job replay, docs/journal/archive/ocr-read-model-switch.md).
+ */
+export function cropOutputSize(sw: number, sh: number, outWidth = 768): { width: number; height: number } {
+  const scale = outWidth / sw;
+  return { width: outWidth, height: Math.max(1, Math.round(sh * scale)) };
+}
+
+/** Crops to the detected box and resizes it to a fixed width for the read model. */
+export async function cropToBox(file: File | Blob, box: DetectBox): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const rect = boxToCropRect(box, bitmap.width, bitmap.height);
   if (!rect) throw new Error('Unusable crop box');
 
-  // Only ever upscale — shrinking a crop would throw away the pixels this
-  // whole detour exists to preserve.
-  const scale = Math.max(1, outWidth / rect.sw);
+  const { width, height } = cropOutputSize(rect.sw, rect.sh);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(rect.sw * scale);
-  canvas.height = Math.round(rect.sh * scale);
+  canvas.width = width;
+  canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas not supported');
+  // A crop from a camera original is often shrunk ~2-3x; the default 'low' smoothing leaves jagged glyph edges.
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(bitmap, rect.sx, rect.sy, rect.sw, rect.sh, 0, 0, canvas.width, canvas.height);
 
   // Quality 0.95: the crop is small, and JPEG ringing around glyph edges is

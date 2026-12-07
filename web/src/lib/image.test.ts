@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UNDECODABLE_IMAGE, boxToCropRect, downscaleImage, levelRange, normalizeBox } from './image';
+import { UNDECODABLE_IMAGE, boxToCropRect, cropOutputSize, downscaleImage, levelRange, normalizeBox } from './image';
 
 const W = 1920;
 const H = 1080;
+
+describe('cropOutputSize', () => {
+  it('shrinks a large crop to 768 wide, keeping the aspect ratio', () => {
+    expect(cropOutputSize(1600, 400)).toEqual({ width: 768, height: 192 });
+  });
+  it('enlarges a small crop to 768 wide', () => {
+    expect(cropOutputSize(384, 96)).toEqual({ width: 768, height: 192 });
+  });
+  it('never returns a zero height for a very thin strip', () => {
+    expect(cropOutputSize(4000, 2).height).toBe(1);
+  });
+});
 
 describe('boxToCropRect — coordinate spaces', () => {
   it('treats 0..1 values as normalised', () => {
