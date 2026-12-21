@@ -98,6 +98,10 @@ describe('groupByVehicle', () => {
     expect(groups[1].brand).toBe('Kia');
   });
 
+  it('keeps a job missing its plate as its own car (known shortcut)', () => {
+    expect(groupByVehicle([row('111', 'VINA', null, 1), row(null, 'VINA', null, 2)])).toHaveLength(2);
+  });
+
   it('returns nothing for no rows', () => {
     expect(groupByVehicle([])).toEqual([]);
   });
