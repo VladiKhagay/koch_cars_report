@@ -17,4 +17,6 @@ Loaded when touching `worker/`. Background: [ADR-0001](../../docs/decisions/0001
 - New routes get a rate limiter (see `UPLOAD_LIMITER`, `VIDEO_START_LIMITER`).
 - `ALLOWED_ORIGINS` is pinned to the app origin, never `*`.
 - Keep parsing logic pure and unit-tested (pattern: `parseOcrAnswer`).
+- **Config switches live in `wrangler.toml` `[vars]`.** CI's `wrangler deploy` overwrites variables set only in the dashboard (no `keep_vars`), so a rollback or model switch set there is wiped by the next deploy.
+- **OCR model, prompt or image-size changes:** replay them on stored photos before deploy (journal `archive/ocr-read-model-switch.md` §2, §7), and check neurons per job in Workers AI analytics after. Vision models bill by image size.
 - A change here also gets `security-reviewer` in `/engineer`.

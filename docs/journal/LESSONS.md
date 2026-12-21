@@ -23,3 +23,8 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 16 | Try a migration and the client's real queries on a throwaway Postgres + PostgREST in Docker before handing it over. | rule | `.claude/rules/migrations.md` |
 | 17 | Stateful save/queue logic inside a page is untested (no DOM test environment); keep it in a `lib/` module with unit tests. | rule | `.claude/rules/web-ui.md` |
 | 18 | The repo's `docker-compose.yml` is the local stack, and it runs against prod data. | rule | [operations](../architecture/operations.md) §8 |
+| 19 | CI's `wrangler deploy` overwrites dashboard-only Worker vars; config and rollback switches live in `wrangler.toml` `[vars]`. | rule | `.claude/rules/worker.md` |
+| 20 | Measure OCR changes before shipping: replay stored photos (model, prompt, image size), then check neurons per job in analytics. The replay found the better model and a 34% cost cut. | rule | `.claude/rules/worker.md`; [journal](2026-12-11-ocr-scout-and-crop-size.md) |
+| 21 | Vision models bill by image size; an upscale-only crop doubled the cost per read. Send the smallest image that still reads. | check | `web/src/lib/image.test.ts` (`cropOutputSize`) |
+| 22 | The VIN check digit is not universal (EU makers skip it): a failure is advisory, never "wrong VIN". | rule + check | `.claude/rules/web-ui.md`; `web/src/lib/ocrNotices.test.ts` |
+| 23 | Estimate AI cost from jobs per day against the daily free allowance, not per-call averages. | rule | [operations](../architecture/operations.md) §8 |
