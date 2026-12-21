@@ -171,6 +171,7 @@ Plain SQL, applied in order via the Supabase SQL editor.
 | `0042_site_vehicle_id_rules.sql` | Per-site rules: `sites.vin_rule` (default `required`) and `sites.plate_rule` (default `optional`), each `required`/`optional`; `jobs.vin` nullable again; `jobs_plate_or_vin_chk` restored; `jobs_insert` = 0041 AND the site's rules (blank counts as missing) AND a plate or a VIN. Run `supabase/verify_0042.sql`; behaviour in `supabase/scenarios_0042.sql` |
 | `0043_guard_site_move.sql` | Who moves a job: `jobs_guard_site` (BEFORE UPDATE) raises 42501 on a `site_id` change unless the caller is an admin, or the job's worker in the 15-minute window moving it to an active site whose VIN/plate rules it meets; managers cannot (supersedes 0019's manager move). Job Detail shows the site picker to admins only. Run `supabase/verify_0043.sql`; behaviour in `supabase/scenarios_0043.sql` |
 | `0044_meal_vouchers.sql` | Meal vouchers: `meal_roster` (per-site free-text names, 1..60 chars, `worker_label` character rules, trimmed, unique live name per site case-insensitive, soft delete, no un-delete), `meal_counts` (PK name+month, month = the 1st, 0..999, no future month in Israel time, key never changes), `meal_audit` (trigger-written, SQL editor only). RLS: admin any site, manager own site; no DELETE. Run `supabase/verify_0044.sql`; behaviour in `supabase/scenarios_0044.sql` |
+| `0045_lookup_worker_names.sql` | `lookup_vehicle()` dropped and recreated with a trailing `crew` column (worker or label first, then co-workers, full names, all sites; jobs_carasso.crew rule, blank names dropped); 0037 body otherwise unchanged. Reverses "never the worker" (SECURITY-NOTES §15). Run `supabase/verify_0045.sql`; behaviour in `supabase/scenarios_0045.sql` |
 
 ### Infrastructure
 - **Cloudflare Workers static assets** hosts the frontend (project
@@ -213,7 +214,7 @@ car-prep-tracker/
 ### Routes
 
 `/login` · `/welcome` (set password from invite) · `/profile`
-**worker:** `/new` `/mine` `/stats` `/lookup` (partial plate/VIN lookup, 4+ characters, via `lookup_vehicle`, 0018/0037 — no submitter shown) — **manager+admin:** `/dashboard`
+**worker:** `/new` `/mine` `/stats` `/lookup` (partial plate/VIN lookup, 4+ characters, via `lookup_vehicle`, 0018/0037; shows who worked on the car, 0045) — **manager+admin:** `/dashboard`
 `/jobs` (grid; Carasso too, read-only) `/jobs/:id` `/export` `/analytics` `/services` `/meals` (meal vouchers, 0044; admins via the Admin tabs) — **manager:** `/team` —
 **admin:** `/admin/users` `/admin/sites`
 

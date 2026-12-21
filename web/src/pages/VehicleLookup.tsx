@@ -4,9 +4,10 @@ import { supabase } from '../lib/supabase';
 import { serviceName } from '../lib/serviceName';
 import { Button, Card, EmptyState, Page, PageHeading, SearchField, SectionHeading, SkeletonList } from '../components/ui';
 import { formatDate } from '../lib/formatDate';
-import { LOOKUP_MIN, lookupQuery } from '../lib/search';
+import Icon from '../components/Icon';
+import { LOOKUP_MIN, crewLine, groupByVehicle, lookupQuery } from '../lib/search';
 
-/** One row of `lookup_vehicle` (0018; partial match from 0037). Deliberately carries no worker. */
+/** One row of `lookup_vehicle` (0018; partial match from 0037; crew from 0045). Never email, ids, pay or notes. */
 interface LookupRow {
   created_at: string;
   site_name: string;
@@ -16,9 +17,11 @@ interface LookupRow {
   service_name_en: string | null;
   service_name_ru: string | null;
   service_name_he: string | null;
+  /** Who worked on it, worker first (0045). Undefined on a database before 0045. */
+  crew?: string | null;
 }
 
-/** "Has this car been done before?" across every site. Goes through a security definer RPC (workers read only their own jobs, 0003) returning date, site, car and service, never who logged it. */
+/** "Has this car been done before?" across every site. Goes through a security definer RPC (workers read only their own jobs, 0003) returning date, site, car, service and who worked on it, never email, ids, pay or notes. */
 export default function VehicleLookup() {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
@@ -79,30 +82,57 @@ export default function VehicleLookup() {
           <SectionHeading>
             {t('lookup.results')} ({rows.length})
           </SectionHeading>
-          <Card padding={false}>
-            <ul className="divide-y divide-line">
-              {rows.map((r, i) => (
-                <li key={i} className="space-y-1 p-4">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-4">
-                    <span className="font-medium text-ink-900">
-                      {serviceName(
-                        r.service_name_en
-                          ? { name_en: r.service_name_en, name_ru: r.service_name_ru, name_he: r.service_name_he }
-                          : null,
-                        i18n.language,
-                      ) ?? '—'}
-                    </span>
-                    <span className="text-sm text-ink-600">
-                      {formatDate(r.created_at, i18n.language)} · {r.site_name}
-                    </span>
-                  </div>
-                  <div dir="ltr" className="font-mono text-sm text-ink-600">
-                    {[r.plate, r.vin, r.brand].filter(Boolean).join(' · ')}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </Card>
+          <div className="space-y-4">
+            {groupByVehicle(rows).map((car) => (
+              <Card key={`${car.plate}|${car.vin}`} padding={false}>
+                <div className="border-b border-line px-4 py-3">
+                  <h3 dir="ltr" className="font-mono font-semibold text-ink-900 [overflow-wrap:anywhere] rtl:text-end">
+                    {car.plate ?? car.vin ?? '—'}
+                  </h3>
+                  {(car.plate ? [car.vin, car.brand] : [car.brand]).some(Boolean) && (
+                    <p dir="ltr" className="font-mono text-sm text-ink-600 [overflow-wrap:anywhere] rtl:text-end">
+                      {(car.plate ? [car.vin, car.brand] : [car.brand]).filter(Boolean).join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <ul className="divide-y divide-line">
+                  {car.jobs.map((r, i) => (
+                    <li key={i} className="space-y-1 px-4 py-3">
+                      <div className="flex items-baseline justify-between gap-x-4">
+                        <span className="min-w-0 font-medium text-ink-900">
+                          {serviceName(
+                            r.service_name_en
+                              ? { name_en: r.service_name_en, name_ru: r.service_name_ru, name_he: r.service_name_he }
+                              : null,
+                            i18n.language,
+                          ) ?? '—'}
+                        </span>
+                        <span className="shrink-0 text-sm text-ink-600 tabular-nums">
+                          {formatDate(r.created_at, i18n.language)}
+                        </span>
+                      </div>
+                      <div className="space-y-1 text-sm text-ink-600">
+                        <p className="flex min-w-0 items-start gap-1.5">
+                          <Icon name="mapPin" size={16} className="mt-0.5 shrink-0 text-ink-500" />
+                          <span className="min-w-0">
+                            {t('lookup.site')} <bdi>{r.site_name}</bdi>
+                          </span>
+                        </p>
+                        {crewLine(r.crew) && (
+                          <p className="flex min-w-0 items-start gap-1.5">
+                            <Icon name="users" size={16} className="mt-0.5 shrink-0 text-ink-500" />
+                            <span className="min-w-0">
+                              {t('lookup.workedBy')} <bdi>{crewLine(r.crew)}</bdi>
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            ))}
+          </div>
         </section>
       ) : null}
     </Page>

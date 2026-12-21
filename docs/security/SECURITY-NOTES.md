@@ -485,7 +485,7 @@ plate or VIN). What bounds it:
   lower cap does not slow an enumerator (more fragments do the same work) and
   only hides real matches from the worker.
 - Same columns as before: date, site, plate, VIN, brand, service names. Never
-  the worker, notes, billing code or price.
+  the worker (until 0045, see §15), notes, billing code or price.
 
 Injection: no dynamic SQL. The query is static plpgsql with the pattern bound
 as a value. Input is reduced to `[A-Z0-9]` first, and `\`, `%`, `_` are still
@@ -505,6 +505,8 @@ by any active staff account, bounded as above. Not rate-limited server-side.
       (impersonates users, ends in ROLLBACK).
 - [ ] Rollback: **web -> 0037 down** (commented block in the migration
       header): drops the two trigram indexes and restores the 0033 body.
+      Once 0045 is live, run the 0045 down first (its `create or replace`
+      cannot change the result columns back).
 
 ## 9. Managers/admins submit jobs for workers or under a typed name (migration 0040)
 
@@ -739,3 +741,44 @@ Other standing rules:
   RLS-backed permission check.
 - `ALLOWED_ORIGINS` should be pinned to the app origin, not `*`.
 - Manager/admin job and media changes are audit-logged by database triggers (who / what / when, 0034); worker edits are not.
+
+## 15. Worker names in Car lookup (migration 0045)
+
+`lookup_vehicle` now returns `crew`: the credited worker (or the typed
+`worker_label`), then the co-workers, full names, for every matching job at
+every site. This reverses the "never the worker" rule of 0018/0037 (§8).
+
+Accepted risk (product owner decision, final): any active staff account
+(worker, manager, admin) can link people to cars across all sites, by 4-character
+fragments, up to 100 rows per call, with no server-side rate limit. The names
+themselves were already visible to staff (`list_staff`); what is new is the
+person-to-car link and its history.
+
+What still holds:
+- Same guard and bounds as §8: staff only (Carasso, deactivated and unknown
+  users get `forbidden`, anon has no EXECUTE), 4..17 normalised characters, 64 raw,
+  100 rows, no dynamic SQL.
+- Names only: never email, user ids, pay, notes, billing code or price.
+  `verify_0045.sql` pins the exact result columns.
+- A labelled job shows the label, never the manager/admin who owns the row
+  (rule copied from `jobs_carasso.crew`, 0040). Unlike there, names are shown
+  trimmed and blank ones are dropped (`jobs_carasso.crew` shows them as stored).
+- Co-workers come in stored order (`jobs_guard_coworkers` de-duplicates with
+  `select distinct`), not pick order; don't read "second name" as meaning
+  anything.
+- The settings switch `hide_worker_names` applies to Carasso only. It does
+  **not** hide names in Car lookup.
+- `users.name` has no bidi/control-character check (unlike `worker_label`).
+  The web renders the names inside `<bdi>`, so a name cannot reorder the rest
+  of the line.
+
+- [ ] Deploy order: **0045 -> web** (either order works: the old web ignores
+      the extra column, the new web hides the line without it).
+- [ ] If PostgREST does not return `crew` right after the migration:
+      `notify pgrst, 'reload schema';`
+- [ ] Run `supabase/verify_0045.sql` (read-only): every row `ok`.
+      `supabase/verify_0037.sql` still passes.
+- [ ] Optional, local/branch database only: `supabase/scenarios_0045.sql`
+      (creates fixtures, impersonates users, ends in ROLLBACK).
+- [ ] Rollback: **0045 down** (commented block in the migration header):
+      restores the 0037 body and grants.
