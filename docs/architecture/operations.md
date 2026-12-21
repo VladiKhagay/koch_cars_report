@@ -22,18 +22,25 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   checkout's web (localhost:5173) and Worker (localhost:8787) against the
   Supabase project in `web/.env.local`, which is **production data**: anything
   entered there is real. Stop it with `docker compose down` from the same folder.
+- **Workers AI cost.** The $5 Workers plan includes 10k neurons per day (no
+  carry-over), then $0.011 per 1k. The free plan is not an option: Worker CPU
+  p99 is 40–130ms against its 10ms limit. Estimate from jobs per day ×
+  neurons per job (~100 since 2026-12-07: two Moondream detects ~20 each, two
+  Scout reads ~27–32), not per-call averages. Check per model and day in the
+  dashboard (AI → Workers AI), or via GraphQL `aiInferenceAdaptiveGroups` with
+  an Account Analytics: Read token. The `OCR read … ok/unreadable` lines are in
+  Workers Logs (that token cannot read them).
 
 ---
 
 ## 9. Known open threads
 
-- Moondream OCR has returned empty answers in production; `workerApi.ts`
-  currently does a two-step detect → crop → query flow (workers photograph the
-  whole car, so the plate is a small patch of the frame). Temporary debug
-  logging may still be present in `ocr.ts`.
-  Since the Llama 4 Scout change, Moondream only does detect by default (read
-  is Llama 4 Scout); setting `OCR_MODEL` in `wrangler.toml` [vars] rolls read
-  back to Moondream.
+- OCR: `workerApi.ts` does detect (Moondream) → 768px crop → read (Llama 4
+  Scout), with an enhanced and a whole-photo retry on an empty read. Setting
+  `OCR_MODEL` in `wrangler.toml` [vars] rolls the read back to Moondream.
+  Read accuracy (`ok`/`unreadable` ratio, saved VINs failing the checksum) has
+  not been re-measured since 2026-12-04; the 10 saved `LNNBD…` VINs are likely
+  misreads of `LNNBB…` and were not corrected.
 - Migration `0004` has not been confirmed as applied to the live database.
 - The redesign has not been visually verified by the assistant — browser tooling
   against localhost is blocked in this environment. Visual confirmation is the
