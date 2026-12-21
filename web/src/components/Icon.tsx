@@ -27,6 +27,7 @@ import {
   ImageOff,
   Info,
   LayoutDashboard,
+  MapPin,
   Menu,
   Minus,
   List,
@@ -91,7 +92,8 @@ export type IconName =
   | 'settings'
   | 'calendar'
   | 'utensils'
-  | 'minus';
+  | 'minus'
+  | 'mapPin';
 
 const ICONS: Record<IconName, LucideIcon> = {
   camera: Camera,
@@ -135,6 +137,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   calendar: Calendar,
   utensils: Utensils,
   minus: Minus,
+  mapPin: MapPin,
 };
 
 /**

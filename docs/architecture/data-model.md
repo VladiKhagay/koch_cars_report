@@ -199,10 +199,13 @@ parameterised plpgsql, LIKE metacharacters escaped anyway; trigram GIN
 indexes keep it an index scan. The web mirrors the rule (`lookupQuery` in
 `lib/search.ts`): Search stays disabled under 4 characters, one RPC per press.
 This reverses 0018's exact-match-only stance (see SECURITY-NOTES §8 for the
-accepted enumeration trade-off and its bounds).
+accepted enumeration trade-off and its bounds). Since 0045 each row also says who
+worked on the car (below).
 
 **Deploy order: 0037 -> web. Rollback: web -> 0037 down** (commented in the
-migration header; keeps `pg_trgm`). Run `supabase/verify_0037.sql`.
+migration header; keeps `pg_trgm`). Once 0045 is live, run the 0045 down
+first: 0037 down is `create or replace`, which cannot drop the `crew` column.
+Run `supabase/verify_0037.sql`.
 
 **Hide client prices from viewers (0038).** A second admin switch on Settings,
 next to worker names: while on, Carasso gets no client prices from either
@@ -256,6 +259,27 @@ Last write wins on a count.
 and its audit). The commented DOWN is only for a database with no real data.
 Run `supabase/verify_0044.sql`; behaviour in `supabase/scenarios_0044.sql`
 (branch DB only).
+
+**Who worked on the car, in Car lookup (0045).** `lookup_vehicle` gains a
+trailing `crew` column: the credited worker, then the co-workers, full names,
+comma-separated, for every match at every site. Same rule as
+`jobs_carasso.crew` (0040): a labelled job shows the label, never the
+manager/admin who owns the row; an on-behalf job shows the worker; blank
+names drop out and names are shown trimmed (`jobs_carasso.crew` shows them as
+stored), deactivated users still show, an id with no `users` row is
+skipped, NULL when nobody is named. Co-workers come in stored order
+(`jobs_guard_coworkers` de-duplicates), not pick order. The settings switch
+`hide_worker_names` is Carasso-only and does not apply here. Still never
+email, ids, pay, notes, billing code or price. Reverses 0018/0037's "never the
+worker" (accepted risk: SECURITY-NOTES §15). The web shows "Worked by" under
+the car line, only when `crew` is non-blank (`crewLine` in `lib/search.ts`).
+
+**Deploy order: 0045 -> web** (either order works: the old web ignores the
+column, the new web hides the line without it). **Rollback: 0045 down**
+(commented in the header; restores the 0037 body and grants). If PostgREST
+doesn't return `crew` right away: `notify pgrst, 'reload schema';`. Run
+`supabase/verify_0045.sql` (and `verify_0037.sql`, still all ok); behaviour
+in `supabase/scenarios_0045.sql` (branch DB only).
 
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.

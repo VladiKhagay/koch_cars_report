@@ -28,3 +28,34 @@ export const LOOKUP_MIN = 4;
 export function lookupQuery(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
+
+/**
+ * The "Worked by" text for a Car lookup row (0045 `crew`), or null to hide the
+ * line: blank, NULL (nobody named) or missing (a database before 0045).
+ */
+export function crewLine(crew: string | null | undefined): string | null {
+  return crew?.trim() || null;
+}
+
+interface VehicleFields {
+  plate: string | null;
+  vin: string | null;
+  brand: string | null;
+}
+
+/** Car lookup rows grouped by car (plate + VIN), in first-seen order, jobs kept in row order (newest first). */
+export function groupByVehicle<T extends VehicleFields>(rows: T[]) {
+  const groups = new Map<string, { plate: string | null; vin: string | null; brand: string | null; jobs: T[] }>();
+  for (const r of rows) {
+    // ponytail: a job missing its plate or VIN starts its own group; merge on either key if that shows up in practice.
+    const key = `${r.plate ?? ''}|${r.vin ?? ''}`;
+    const g = groups.get(key);
+    if (g) {
+      g.jobs.push(r);
+      g.brand ??= r.brand;
+    } else {
+      groups.set(key, { plate: r.plate, vin: r.vin, brand: r.brand, jobs: [r] });
+    }
+  }
+  return [...groups.values()];
+}

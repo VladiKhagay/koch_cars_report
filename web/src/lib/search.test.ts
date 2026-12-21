@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKUP_MIN, lookupQuery, searchTerm } from './search';
+import { LOOKUP_MIN, crewLine, groupByVehicle, lookupQuery, searchTerm } from './search';
 
 describe('searchTerm', () => {
   it('keeps ordinary plate and VIN queries intact', () => {
@@ -58,5 +58,51 @@ describe('lookupQuery', () => {
     expect(lookupQuery('12-3').length).toBeLessThan(LOOKUP_MIN);
     expect(lookupQuery('1234').length).toBe(LOOKUP_MIN);
     expect(lookupQuery('אבגד').length).toBe(0);
+  });
+});
+
+describe('crewLine', () => {
+  // undefined = a database before 0045 (no crew column): the line must hide, not crash.
+  it('hides the line when there is no one to show', () => {
+    expect(crewLine(undefined)).toBeNull();
+    expect(crewLine(null)).toBeNull();
+    expect(crewLine('')).toBeNull();
+    expect(crewLine('  ')).toBeNull();
+    // The database only btrims spaces, so tabs/newlines/NBSP-only names can still arrive.
+    expect(crewLine('\t\n\u00a0')).toBeNull();
+  });
+
+  it('keeps a single name and inner spacing as sent', () => {
+    expect(crewLine('Fixture Label')).toBe('Fixture Label');
+    expect(crewLine('Ann  Lee,Bob')).toBe('Ann  Lee,Bob');
+  });
+
+  it('shows the names, trimmed', () => {
+    expect(crewLine(' Ivan Petrov, Dana Cohen ')).toBe('Ivan Petrov, Dana Cohen');
+  });
+});
+
+describe('groupByVehicle', () => {
+  const row = (plate: string | null, vin: string | null, brand: string | null, id: number) => ({ plate, vin, brand, id });
+
+  it('groups jobs of the same car, keeping first-seen car order and job order', () => {
+    const groups = groupByVehicle([
+      row('111', 'VINA', 'VW', 1),
+      row('222', 'VINB', null, 2),
+      row('111', 'VINA', 'VW', 3),
+      row('222', 'VINB', 'Kia', 4),
+    ]);
+    expect(groups.map((g) => g.plate)).toEqual(['111', '222']);
+    expect(groups[0].jobs.map((j) => j.id)).toEqual([1, 3]);
+    // Brand comes from the first job that has one.
+    expect(groups[1].brand).toBe('Kia');
+  });
+
+  it('keeps a job missing its plate as its own car (known shortcut)', () => {
+    expect(groupByVehicle([row('111', 'VINA', null, 1), row(null, 'VINA', null, 2)])).toHaveLength(2);
+  });
+
+  it('returns nothing for no rows', () => {
+    expect(groupByVehicle([])).toEqual([]);
   });
 });
