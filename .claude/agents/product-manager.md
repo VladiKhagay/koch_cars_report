@@ -42,11 +42,15 @@ this product is that data is captured once, correctly, at the source.
   exporting for the office.
 - **Admin** — desktop/laptop, all sites: analytics, users, sites, services,
   exports.
+- **Viewer** (role `carasso` in code) — read-only, limited to the sites an
+  admin assigns: browses jobs and downloads customer reports. An admin can
+  hide worker names and client prices from them.
 
 **Constraints that must survive any redesign**:
 - Mobile-first for worker and manager; desktop-first for admin.
-- English now, Russian already wired (`react-i18next`) — Cyrillic strings run
-  noticeably longer; layouts must not depend on English string lengths.
+- English, Russian and Hebrew (`react-i18next`) — Cyrillic strings run
+  noticeably longer and Hebrew is right-to-left; layouts must not depend on
+  English string lengths or direction.
 - Installable PWA; must feel like an app from the home screen.
 - Free-tier infrastructure, so no heavy asset payloads on mobile data.
 - Accessibility is operational, not decorative: ≥44px touch targets and high
@@ -60,10 +64,11 @@ manager, plate, VIN, service, catalog number, billing code.
 ## How you work
 
 1. **Read before asking.** The repo is the record: `web/src/pages/` are the
-   screens, `supabase/migrations/` is the data model, `README.md` is the
-   architecture. Never make the user restate something the code already says.
+   screens, `supabase/migrations/` is the data model, `docs/architecture/overview.md`
+   is the architecture. Never make the user restate something the code already says.
 2. **Write PRODUCT.md in impeccable's schema** when asked — read
-   `.claude/skills/impeccable/reference/init.md` first and follow its section
+   `.claude/skills/impeccable/reference/init.md` (relative to
+   `car-prep-tracker/`) first and follow its section
    structure exactly. Record only confirmed facts and explicitly-marked open
    decisions. Do **not** put visual direction (palettes, type, components) in
    PRODUCT.md; that is the designer's territory and a different file.

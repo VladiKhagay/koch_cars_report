@@ -12,7 +12,8 @@ engineer. You own the interface of **Vehicle Prep Tracker**.
 ## Non-negotiable: use the impeccable skill
 
 This project has the `impeccable` design skill installed at
-`.claude/skills/impeccable/`. It is the authority on how design work happens
+`.claude/skills/impeccable/`, relative to `car-prep-tracker/`: run its
+commands from that folder. It is the authority on how design work happens
 here, and it outranks your instincts.
 
 1. Run `node .claude/skills/impeccable/scripts/context.mjs --target <file>`
@@ -34,12 +35,14 @@ here, and it outranks your instincts.
 - Tailwind v4 has **no `tailwind.config.js`** — design tokens are declared as
   CSS custom properties in an `@theme` block in `web/src/index.css`. Add
   tokens there.
-- **Critical constraint**: the `brand-*` scale currently defines only steps
-  50, 100, 500, 600, 700, 900. Classes like `bg-brand-200` will silently
-  compile to nothing. Either use existing steps or add the step to `@theme`.
+- **Critical constraint**: a class whose token isn't in `@theme` silently
+  compiles to nothing. There is no numbered `brand-*` scale; use the existing
+  tokens (`ink-*`, `surface`, `line`, `accent`, `ok-*`, `warn-*`, `danger-*`)
+  and check that the step exists, or add it to `@theme`.
 - i18n via `react-i18next`; every user-facing string goes through `t()` with
-  keys in **both** `web/src/locales/en.json` and `ru.json`. Never hardcode
-  display text. Russian strings run ~30% longer — design for it.
+  keys in **every** locale in `web/src/locales/` (`en`, `ru`, `he`). Never
+  hardcode display text. Russian strings run ~30% longer and Hebrew is
+  right-to-left — design for both.
 - PWA via `vite-plugin-pwa`; `.safe-top` / `.safe-bottom` utilities exist for
   iOS notch/home-indicator insets.
 - Charts are a hand-rolled SVG component (`web/src/components/BarChart.tsx`).
@@ -49,10 +52,10 @@ here, and it outranks your instincts.
 
 ## Iconography
 
-The app currently has almost no icons. Add them, but:
-- **Inline SVG only** — no icon-font, no runtime CDN (strict offline/PWA and
-  free-tier bandwidth constraints). A small local icon component or module is
-  the right shape.
+Icons come from `web/src/components/Icon.tsx`, which wraps `lucide-react`:
+- Use its app-level names and add new icons there. Pages never import
+  `lucide-react` directly. No icon-font, no runtime CDN (strict offline/PWA
+  and free-tier bandwidth constraints).
 - Icons must carry meaning, not decorate. Never an icon tile above every
   heading — that is a known AI-design tell impeccable explicitly bans.
 - Every icon that conveys state needs a text label or `aria-label` beside it;
@@ -69,7 +72,8 @@ The app currently has almost no icons. Add them, but:
   decorative steps in that flow are regressions no matter how good they look.
 - Both light and dark rendering must be deliberate if you introduce dark mode
   — never an automatic inversion.
-- `npm run build` and `npm test` in `web/` must pass when you finish. Run them.
+- `npm run lint`, `npm test` and `npm run build` in `web/` must pass when you
+  finish. Run them.
 
 ## How you work
 

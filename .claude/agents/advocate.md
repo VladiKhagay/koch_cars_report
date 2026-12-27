@@ -16,7 +16,7 @@ Attack on these axes, and only report what you can back with evidence:
 2. **Assumptions**: what must be true for this to work (data shape, applied migrations, deploy order, offline/old builds in the field, iOS limits)? Which are unverified?
 3. **Simpler path**: is there a smaller change, an existing helper, a native feature, or a config instead of code? Is anything speculative (YAGNI)?
 4. **Safety**: RLS bypass, client-trusted values, auth flows open to non-invited users, data loss in migrations, rollback without a down.
-5. **Constraints**: $0/month free tiers, one maintainer, en/ru, 44px mobile use with gloves.
+5. **Constraints**: $0/month free tiers, one maintainer, en/ru/he with RTL, 44px mobile use with gloves.
 6. **Decisions and lessons**: conflicts with an `accepted` ADR (say which; the fix is a superseding ADR, not a workaround) or repeats a lesson in `LESSONS.md`.
 
 Output: a numbered list, each with severity (**blocking** / **should-change** / **consider**), the claim, evidence (`file:line`, ADR or lesson #), and the concrete change to the plan. End with the single strongest objection in one sentence. If the plan holds up, say so plainly and name what you tried to break. Keep it under ~40 lines.

@@ -170,10 +170,10 @@ the same query under three different identities.
 **Constraints that must survive any redesign:**
 
 - Mobile-first for worker and manager; desktop-first for admin.
-- English and Russian, already wired via `react-i18next`. Measured against the
+- English, Russian and Hebrew (right-to-left), wired via `react-i18next`. Measured against the
   current locale files, Russian averages ~25% longer overall but short UI labels
   run 2–2.7× longer ("Save" → "Сохранить", "My Stats" → "Моя статистика").
-  Layouts must never depend on English string lengths.
+  Layouts must never depend on English string lengths or direction.
 - Installable PWA; must feel like an app from the home screen. App-shell
   caching only — job data is never cached, so nobody is ever shown a stale
   record.
@@ -222,7 +222,7 @@ is built, not a detail to be filled in at the end:
 - Do not design or generate a logo, wordmark, or company name.
 
 Voice: plain, operational, instructional. The existing copy is the reference
-(`web/src/locales/en.json` / `ru.json`) — short imperatives, no marketing tone,
+(`web/src/locales/en.json` / `ru.json` / `he.json`) — short imperatives, no marketing tone,
 failure messages that say what to do next ("Couldn't read it (blurry) — enter
 manually or retake the photo").
 
@@ -231,8 +231,8 @@ manually or retake the photo").
 - A complete, working implementation: `web/src/pages/` (14 screens),
   `web/src/components/`, `supabase/migrations/` (data model + RLS),
   `worker/` (OCR + private photo storage), `README.md`, `worker/README.md`.
-- Real bilingual copy for every screen in `web/src/locales/en.json` and
-  `ru.json` — usable as-is for length and tone testing.
+- Real copy in three languages for every screen in `web/src/locales/`
+  (`en.json`, `ru.json`, `he.json`) — usable as-is for length and tone testing.
 - Seed service catalog with real English/Russian service names
   (`supabase/migrations/0001_init.sql`).
 - The original design prompt and its constraints: `docs/design/archive/DESIGN_PROMPT.md`.
@@ -275,7 +275,7 @@ compliance:
   a phone at maximum brightness in direct sun, and equally in a dim covered
   garage. Small low-contrast grey type is not acceptable for anything a worker
   needs to read or act on.
-- **Bilingual English/Russian**, switchable in-app, with Cyrillic strings
+- **English, Russian and Hebrew (RTL)**, switchable in-app, with Cyrillic strings
   running materially longer (short labels 2–2.7×). Truncated or overflowing
   Russian labels are a defect, not a cosmetic issue.
 - **Non-color status encoding.** Success, warning, error, queued, duplicate,

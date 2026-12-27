@@ -11,7 +11,7 @@ Input: agreed requirements and acceptance criteria from the lead. Read `docs/arc
 
 Return, concisely:
 1. Affected files/modules and existing components/patterns to reuse.
-2. Constraints and assumptions (free-tier budget, i18n en/ru, mobile PWA, RLS) that apply.
+2. Constraints and assumptions (free-tier budget, i18n en/ru/he with RTL, mobile PWA, RLS) that apply.
 3. Options considered (only real alternatives) with a recommendation and why.
 4. Ordered implementation steps small enough for one builder pass.
 5. Risks: security, performance, compatibility, migrations/API changes, backward compatibility, edge cases.

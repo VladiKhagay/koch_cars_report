@@ -1,6 +1,6 @@
 # Vehicle Prep Tracker
 
-Job-tracking PWA for vehicle prep at 3 sites. $0/month budget, one maintainer, en/ru.
+Job-tracking PWA for vehicle prep at 3 sites. $0/month budget, one maintainer, en/ru/he (Hebrew is RTL).
 Layout: `web/` (React/Vite PWA), `worker/` (Cloudflare Worker, Hono), `supabase/` (migrations), `docs/` (context).
 Checks: `cd web && npm test && npm run lint && npx tsc -b`; `cd worker && npm test && npm run typecheck`.
 
@@ -31,10 +31,10 @@ An **accepted** ADR is binding. If a task needs to contradict one, stop and prop
 - Every auth flow (reset password, magic link, invite, sign-up) must be limited to invited, active users by default. Check this server-side in the Worker, not only in the UI.
 - Never trigger Supabase auth emails for arbitrary addresses. Verify the user exists and is active before calling any auth email API.
 
-## Story Definition of Done
+## Definition of Done
 
-A story (FLT-xx, PLT-xx, etc.) is done only when all of these are true:
-1. Unit and end-to-end tests pass locally, including new e2e files.
+A code change is done only when all of these are true:
+1. Unit tests, lint and type checks pass locally (see Checks above), including new tests.
 2. The security audit is complete and its findings are resolved or explicitly listed.
 3. CI is green.
 
