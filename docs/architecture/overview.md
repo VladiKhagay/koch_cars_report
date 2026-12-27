@@ -33,7 +33,7 @@ Excel.
 | Budget | **$0/month** | The single hardest constraint. Every component must fit a free tier. |
 | Maintainer | One technical owner | No component may require babysitting, patching, or on-call. |
 | Devices | Modern phones, decent connectivity | Mobile-first PWA is enough; no native app. |
-| Language | English now, Russian later | i18n built in from day one, not retrofitted. |
+| Language | English, Russian and Hebrew (RTL) | i18n built in from day one, not retrofitted. |
 | Notifications | Explicitly **not wanted** | Managers check the app. Don't add push. |
 
 ### Domain rules that are not obvious
@@ -119,9 +119,12 @@ database. A missing UI guard is a cosmetic bug, not a security hole.
 | `POST /upload` | R2 write credentials must not reach the client. |
 | `POST /video/start`, `/video/part`, `/video/complete`, `/video/abort` | Resumable condition-video upload (R2 multipart through the same binding, 8 MiB pieces). Same reason as `/upload`; each call re-checks `can_write_photo`. |
 | `GET /photo/:jobId/:kind` | Bucket is private; the Worker checks the caller may see the job, then streams the object. |
-| `POST /invite` | The only place the Supabase **service-role key** is used — gated on verifying the caller is an active admin first. |
+| `POST /invite` | Needs the Supabase **service-role key**, used only after verifying the caller is an active admin. |
+| `POST /user-active` | Needs the service-role key to ban or unban the auth account, used only after `set_user_active` succeeds under the caller's own JWT. |
+| `POST /forgot-password` | Needs the service-role key to check the account before any mail goes out. Public: rate-limited per address, emails only invited, active users, and answers the same whether or not the account exists. |
 
-All of them verify the caller's Supabase JWT. `/upload`, `/video/*` and `/photo` go further and
+Those three are the only uses of the service-role key. Every endpoint verifies the caller's
+Supabase JWT except `/forgot-password` and the `/health` check. `/upload`, `/video/*` and `/photo` go further and
 **forward the caller's own JWT to Supabase**, so R2 access inherits the same RLS
 policies as everything else rather than re-implementing them.
 
@@ -134,7 +137,7 @@ policies as everything else rather than re-implementing them.
 - **Tailwind CSS v4** — ⚠️ no `tailwind.config.js`. Design tokens live in an
   `@theme` block in `web/src/index.css`. Unknown utilities compile to *nothing,
   silently* — if a class seems to do nothing, check the token exists.
-- `react-i18next`, locales in `web/src/locales/{en,ru}.json`. Russian uses
+- `react-i18next`, locales in `web/src/locales/{en,ru,he}.json`. Russian uses
   `_one/_few/_many/_other` plural forms.
 - `lucide-react` behind `web/src/components/Icon.tsx`, which maps app-level
   names (`'camera'`, `'sync'`) to lucide components. **Pages never import lucide
@@ -196,7 +199,7 @@ car-prep-tracker/
 │   ├── src/components/       # ui.tsx (vocabulary), DataTable.tsx, Icon.tsx, …
 │   ├── src/lib/              # supabase client, types, vin, image, offlineQueue,
 │   │                         #   workerApi, useSiteScope, i18n
-│   ├── src/locales/          # en.json, ru.json
+│   ├── src/locales/          # en.json, ru.json, he.json
 │   ├── src/index.css         # ⚠️ Tailwind v4 @theme — the design token source
 │   └── wrangler.toml         # frontend deploy (static assets)
 ├── worker/
@@ -205,7 +208,9 @@ car-prep-tracker/
 │   ├── src/upload.ts         # R2 write, RLS-checked
 │   ├── src/videoUpload.ts    # resumable video (R2 multipart), RLS-checked per call
 │   ├── src/photo.ts          # R2 read, RLS-checked
-│   ├── src/invite.ts         # the ONLY service-role usage
+│   ├── src/invite.ts         # service-role key: admin invites
+│   ├── src/userActive.ts     # service-role key: ban/unban on (de)activation
+│   ├── src/forgotPassword.ts # service-role key: public reset, active users only
 │   └── wrangler.toml
 ├── supabase/migrations/      # 0001–0004, applied in order
 └── .github/workflows/        # ci, deploy-web, deploy-worker, backup

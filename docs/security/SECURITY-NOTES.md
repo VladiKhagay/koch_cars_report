@@ -735,8 +735,13 @@ because the same mistake is easy to re-introduce.
    ever uploads JPEG.
 
 Other standing rules:
-- The service-role key appears in exactly one file, `worker/src/invite.ts`, and
-  is never reachable without an admin JWT.
+- The service-role key is used in exactly three Worker files:
+  - `worker/src/invite.ts`: only after verifying the caller is an active admin.
+  - `worker/src/userActive.ts`: only after `set_user_active` succeeds under the
+    caller's own JWT.
+  - `worker/src/forgotPassword.ts`: **public, no JWT**. Rate-limited per address
+    (`RESET_LIMITER`), emails only invited, active users, and answers the same
+    whether or not the account exists.
 - The R2 bucket is private; photos are only served through the Worker after an
   RLS-backed permission check.
 - `ALLOWED_ORIGINS` should be pinned to the app origin, not `*`.
