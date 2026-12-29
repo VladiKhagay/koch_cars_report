@@ -1,4 +1,5 @@
 import type { Cell } from './exports';
+import type { ReportKind } from './exportReport';
 import type { ExportLang } from './reportConfig';
 
 /**
@@ -28,23 +29,25 @@ export async function downloadWorkbook(rows: Cell[][], sheetName: string, fileNa
 
 const DEFAULT_EXPORT_LANG: ExportLang = 'he';
 
-const exportLangKey = (userId: string) => `exportLang:${userId}`;
+const exportLangKey = (userId: string, report?: ReportKind) => `exportLang:${userId}${report ? `:${report}` : ''}`;
 
-/** Hebrew unless this person chose otherwise. Keyed by user id so a shared device keeps each person's choice. */
-export function getExportLang(userId: string | undefined): ExportLang {
+/** Hebrew unless this person chose otherwise. Keyed by user id so a shared device keeps each person's choice.
+ * `report` reads that export report's own choice, starting from the person's general one until one is made. */
+export function getExportLang(userId: string | undefined, report?: ReportKind): ExportLang {
   if (!userId) return DEFAULT_EXPORT_LANG;
   try {
-    const stored = localStorage.getItem(exportLangKey(userId));
+    const stored =
+      (report && localStorage.getItem(exportLangKey(userId, report))) ?? localStorage.getItem(exportLangKey(userId));
     return stored === 'en' || stored === 'he' ? stored : DEFAULT_EXPORT_LANG;
   } catch {
     return DEFAULT_EXPORT_LANG;
   }
 }
 
-export function setExportLang(userId: string | undefined, lang: ExportLang) {
+export function setExportLang(userId: string | undefined, lang: ExportLang, report?: ReportKind) {
   if (!userId) return;
   try {
-    localStorage.setItem(exportLangKey(userId), lang);
+    localStorage.setItem(exportLangKey(userId, report), lang);
   } catch {
     /* storage blocked: the choice just does not persist */
   }

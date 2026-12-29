@@ -17,6 +17,16 @@ export function mergeColumnSubset(full: ColumnConfig[], nextSubset: ColumnConfig
   return full.map((c) => (offered.has(c.key) ? queue.shift()! : c));
 }
 
+/** What the sender should know about the columns switched on in a customer file. */
+export function customerFileWarnings(shown: ColumnConfig[]): ('prices' | 'names' | 'notes')[] {
+  const on = new Set(shown.filter((c) => c.visible).map((c) => c.key));
+  return [
+    ...(on.has('client_unit_price') || on.has('client_total_price') ? (['prices'] as const) : []),
+    ...(on.has('worker') ? (['names'] as const) : []),
+    ...(on.has('worker_note') ? (['notes'] as const) : []),
+  ];
+}
+
 /**
  * `jobs_carasso` rows as customer-report rows. Grouped: one row per job, its
  * services joined and the job's client totals. Separate: one row per service
