@@ -21,4 +21,6 @@ Loaded when touching `web/src/`. Background: [ADR-0006](../../docs/decisions/000
 - `lookupCache.cached()`: one key, one exported loader. Two screens caching different query shapes under the same key get whichever loaded first.
 - Debounced saves, queues and other stateful logic go in a plain `lib/` module with unit tests (as `mealSaveQueue.ts`), not inside a page: there is no DOM test environment, so logic left in a component is untested.
 - Customer-report columns: the saved layout is a default, not a gate (any exporter can tick any offered column for one download). Restrict a column in `availableColumns()`. A new key needs a migration first (0048), or every layout save fails.
+- A filter's option list includes everyone who can own a row in that scope: admins log jobs at any site, so a site's worker list is its people plus every admin (`fetchFilterWorkers`).
+- Adding text to a table cell squeezes the other columns. Compare row heights before and after in a browser, with real data, at phone and desktop widths.
 - Missing UI guards are cosmetic; real permission checks are RLS (don't add client-only "security").
