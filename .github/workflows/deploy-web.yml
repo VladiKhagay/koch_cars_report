@@ -16,6 +16,12 @@ on:
       - '.github/workflows/deploy-web.yml'
   workflow_dispatch: {}
 
+# One deploy at a time: overlapping runs could finish out of order and leave
+# the older version live. A newer run waits; it is never cancelled midway.
+concurrency:
+  group: deploy-web
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
