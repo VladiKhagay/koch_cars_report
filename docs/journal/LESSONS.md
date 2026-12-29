@@ -28,3 +28,6 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 21 | Vision models bill by image size; an upscale-only crop doubled the cost per read. Send the smallest image that still reads. | check | `web/src/lib/image.test.ts` (`cropOutputSize`) |
 | 22 | The VIN check digit is not universal (EU makers skip it): a failure is advisory, never "wrong VIN". | rule + check | `.claude/rules/web-ui.md`; `web/src/lib/ocrNotices.test.ts` |
 | 23 | Estimate AI cost from jobs per day against the daily free allowance, not per-call averages. | rule | [operations](../architecture/operations.md) §8 |
+| 24 | Supabase grants EXECUTE to PUBLIC as well as `anon`; revoking only `anon` (0010) left `current_app_user` anon-callable. Revoke both and check with `aclexplode`. | rule + check | `.claude/rules/migrations.md`; `supabase/verify_0046.sql` |
+| 25 | A throwaway-stack before/after diff proves nothing unless the stub's grants and policies match live at the base migration. | rule | `.claude/rules/migrations.md`; [journal](2026-12-29-db-advisor-cleanup.md) |
+| 26 | Keyword checks on policy text pass wrong logic; assert behaviour in scenarios and prove each check with a mutant. | rule | `.claude/rules/migrations.md` |
