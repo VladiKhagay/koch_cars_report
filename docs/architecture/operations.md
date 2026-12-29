@@ -22,6 +22,9 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   checkout's web (localhost:5173) and Worker (localhost:8787) against the
   Supabase project in `web/.env.local`, which is **production data**: anything
   entered there is real. Stop it with `docker compose down` from the same folder.
+  CI does not run this stack: after updating wrangler, Vite or the Node image,
+  start it and check `docker compose logs worker` says `Ready` (a wrangler
+  update once broke it unnoticed).
 - **Previewing a git worktree:** the launch config `car-prep-web` can serve the
   main folder's `web/`, not the worktree's. Run `npm run dev` in the worktree's
   own `web/` (it needs `npm ci` and a link to the main folder's `web/.env.local`)
