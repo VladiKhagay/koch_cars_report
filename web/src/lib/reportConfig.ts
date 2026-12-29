@@ -4,8 +4,9 @@ import type { UserRole } from './types';
  * The customer report's column set. One layout for the whole app, stored in
  * `app_settings` (0027) and edited by admins; this list is the allowlist the
  * stored config can only order and toggle within. `worker_price` (worker PAY)
- * is deliberately not here and never may be. Migration 0027 validates the same
- * keys at write time; both layers are deliberate.
+ * and `manager_note` are deliberately not here and never may be. Migration 0048
+ * (was 0027) validates the same keys at write time, so a new key needs a
+ * migration first or every layout save fails; both layers are deliberate.
  *
  * Keys are the export's own field names, not database columns.
  */
@@ -21,6 +22,7 @@ export const CUSTOMER_COLUMNS = [
   'worker',
   'client_unit_price',
   'client_total_price',
+  'worker_note',
 ] as const;
 
 export type CustomerColumnKey = (typeof CUSTOMER_COLUMNS)[number];
@@ -47,6 +49,7 @@ export const SHEET_HEADERS_BY_LANG: Record<ExportLang, Record<CustomerColumnKey,
     worker: 'Worker',
     client_unit_price: 'Client unit price (₪)',
     client_total_price: 'Client total price (₪)',
+    worker_note: 'Worker note',
   },
   he: {
     date: 'תאריך',
@@ -60,6 +63,7 @@ export const SHEET_HEADERS_BY_LANG: Record<ExportLang, Record<CustomerColumnKey,
     worker: 'עובד',
     client_unit_price: 'מחיר לחלק (₪)',
     client_total_price: 'מחיר כולל (₪)',
+    worker_note: 'הערת עובד',
   },
 };
 

@@ -71,7 +71,7 @@ const PAYMENT_FIELDS =
 
 /** A manager's customer report: no pay and (not being readable to them) no client prices. */
 const MANAGER_REPORT_FIELDS =
-  'created_at, plate, vin, brand, billing_code, worker_id, coworker_ids, worker_label,' +
+  'created_at, plate, vin, brand, billing_code, worker_note, worker_id, coworker_ids, worker_label,' +
   ' worker:users!jobs_worker_id_fkey(name), site:sites(name), services';
 
 type FetchedJob = PaymentFetchedJob;
@@ -268,6 +268,7 @@ export default function Export() {
               vin: j.vin,
               brand: j.brand,
               billing_code: j.billing_code,
+              worker_note: j.worker_note,
               site: j.site,
               worker_price: 0,
               // Names only: the view's lines carry pay, which never goes in this file.

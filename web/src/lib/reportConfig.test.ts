@@ -198,6 +198,25 @@ describe('availableColumns', () => {
     expect(offered('carasso')).toContain('site');
   });
 
+  it('offers the Worker note to everyone who can export, and only turned on by the saved layout', () => {
+    for (const role of ['admin', 'manager', 'carasso'] as const) expect(offered(role, { hideWorkerNames: true })).toContain('worker_note');
+    // A layout saved before the column existed.
+    const old = resolveCustomerColumns({ columns: [{ key: 'date', visible: true }] });
+    expect(old.find((c) => c.key === 'worker_note')).toEqual({ key: 'worker_note', visible: false });
+  });
+
+  /* The save RPC rejects any key it does not list, and then no layout can be saved at all. */
+  it('matches the key list of the newest migration that defines the save RPC', () => {
+    const files = import.meta.glob('../../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+    const newest = Object.keys(files)
+      .sort()
+      .map((path) => files[path].replace(/^\s*--.*$/gm, ''))
+      .filter((sql) => sql.includes('function update_customer_report_config(new_config jsonb)\nreturns'))
+      .at(-1)!;
+    const list = /entry ->> 'key' not in \(([^)]*)\)/.exec(newest)![1];
+    expect([...list.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort()).toEqual([...CUSTOMER_COLUMNS].sort());
+  });
+
   it('keeps the stored order of what remains', () => {
     expect(offered('manager').slice(0, 3)).toEqual(['date', 'site', 'brand']);
   });

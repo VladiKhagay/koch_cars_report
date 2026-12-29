@@ -879,3 +879,30 @@ anon could still call it (it returned an all-NULL row: nothing leaked).
 - [ ] Re-run the Supabase advisors: the `current_app_user` anon-executable
       warning is gone.
 - [ ] Rollback: `grant execute on function public.current_app_user() to public;`
+
+## 18. Worker note in the customer report (migration 0048)
+
+The customer-report layout may now include the worker's note. 0048 adds
+`worker_note` to the key list of `update_customer_report_config()`; the rest of
+the function (admin-only, security definer, grants) is 0027's, unchanged.
+
+- **No new read access.** Managers already read the note through
+  `jobs_manager` and Carasso through `jobs_carasso` (own sites, 0028), both in
+  Job Detail. What is new is that it can go in the exported file.
+- `worker_price` and `manager_note` stay out of the list, in the RPC and in
+  `CUSTOMER_COLUMNS`.
+- **Accepted:** notes are free text. They can name a worker even while
+  `hide_worker_names` is on (already true in Carasso's Job Detail), and can
+  mention services the export's filter left out. The column is off by
+  default, but that is not a control: an admin can turn it on for everyone, and
+  any exporter (manager, Carasso) for their own download (product decision). The
+  Export screen says to read the notes before sending.
+- Spreadsheet formulas: SheetJS writes notes as string cells, so a note
+  starting with `=` is not evaluated. Notes are cut at Excel's 32,767-character
+  cell limit, past which SheetJS would fail the whole file.
+
+- [ ] Deploy order: **0048 -> web**. Without 0048 the new web cannot save the
+      layout (exports still work).
+- [ ] Run `supabase/verify_0048.sql` (read-only): every row `ok`.
+- [ ] Optional, local/branch database only: `supabase/scenarios_0048.sql`.
+- [ ] Rollback: web first, then **0048 down** (commented block in the header).

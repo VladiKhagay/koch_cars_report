@@ -134,6 +134,9 @@ the same query under three different identities.
   totals summed; separate is one row per service (in exports, with that line's
   client price or pay share). Paging and counts stay per job. Remembered per browser; exports follow it. Managers always see
   grouped.
+- Customer report export: optional "Worker note" column (0048), a regular column
+  in the saved layout. Off by default: an admin can turn it on for everyone, and
+  anyone who exports the report can turn it on for their own download.
 - Customer report export: optional filter by one or more services (none picked
   = all), combined with the site picker (all sites or one). Only the chosen
   services' lines go in the file; grouped rows re-sum client prices over those

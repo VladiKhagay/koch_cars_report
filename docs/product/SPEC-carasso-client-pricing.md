@@ -83,6 +83,7 @@ Customer report
 | Worker | עובד |
 | Client unit price (₪) | מחיר לחלק (₪) |
 | Client total price (₪) | מחיר כולל (₪) |
+| Worker note (0048) | הערת עובד |
 
 Worker payments (admin)
 

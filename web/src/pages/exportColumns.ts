@@ -33,6 +33,7 @@ export function customerRows(jobs: CarassoJob[], mode: ServiceRowMode): ExportJo
       vin: r.vin,
       brand: r.brand,
       billing_code: r.billing_code,
+      worker_note: r.worker_note,
       worker_price: 0,
       worker: r.crew ? { name: r.crew } : null,
       site: { name: r.site_name },

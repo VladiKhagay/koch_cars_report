@@ -314,6 +314,17 @@ describe('customer report rows — client prices per line', () => {
     expect(buildCustomerReport(customerRows([twoLines], 'grouped'), visible, 'en-GB', 'en').flat().map(String)).toContain('80');
   });
 
+  it('worker note: on every row of the job, blank without one or in the total, cut at Excel\'s cell limit', () => {
+    const cols = resolveCustomerColumns({ columns: [{ key: 'worker_note', visible: true }, { key: 'client_total_price', visible: true }] });
+    const jobs = [{ ...twoLines, worker_note: 'scratch, left door' }, { ...twoLines, worker_note: null }];
+    const column = (rows: CarassoJob[], mode: 'grouped' | 'separate') =>
+      buildCustomerReport(customerRows(rows, mode), cols, 'en-GB', 'en').map((r) => r[0]);
+    expect(column(jobs, 'grouped')).toEqual(['Worker note', 'scratch, left door', '', 'Total']);
+    expect(column(jobs, 'separate')).toEqual(['Worker note', 'scratch, left door', 'scratch, left door', '', '', 'Total']);
+    // Past the limit SheetJS throws and the whole export fails.
+    expect(column([{ ...twoLines, worker_note: 'x'.repeat(40000) }], 'grouped')[1]).toHaveLength(32767);
+  });
+
   it('never carries worker pay into the customer rows', () => {
     for (const mode of ['grouped', 'separate'] as const) {
       for (const r of customerRows([twoLines], mode)) expect(r.worker_price).toBe(0);
