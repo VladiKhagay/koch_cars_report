@@ -7,6 +7,7 @@ import { fetchDuplicateSummary, saveBilling, setJobServices } from '../lib/jobs'
 import { fetchServiceClientPrices, parsePrice } from '../lib/clientPrices';
 import { serviceLabel } from '../lib/serviceRows';
 import { stripPlate } from '../lib/vin';
+import { clearLookupCache } from '../lib/lookupCache';
 import { toLocalInput } from '../lib/formatDate';
 import { pickableSites, useSiteScope } from '../lib/useSiteScope';
 import { useStaff } from '../lib/useStaff';
@@ -26,6 +27,7 @@ import {
   type JobFieldDraft,
   type LineMoney,
 } from './jobDetailLines';
+import { cleanWorkerLabel, MAX_WORKER_LABEL } from './workerJobs';
 import StatusBanner from '../components/StatusBanner';
 import Icon from '../components/Icon';
 import {
@@ -70,6 +72,7 @@ function StaffJobDetail() {
      co-workers is a correction a manager actually makes. Shares recompute in
      Postgres (0019). The site only an admin changes here (0043). */
   const [selectedWorkerId, setSelectedWorkerId] = useState('');
+  const [workerLabel, setWorkerLabel] = useState('');
   const [coworkerIds, setCoworkerIds] = useState<string[]>([]);
   const [siteId, setSiteId] = useState('');
   /* Services (0033): managers and admins change the set; the database keeps
@@ -162,6 +165,7 @@ function StaffJobDetail() {
     setServicesError(false);
     setEarlier(dup);
     setSelectedWorkerId(j.worker_id);
+    setWorkerLabel(j.worker_label ?? '');
     setCoworkerIds(j.coworker_ids ?? []);
     setSiteId(j.site_id);
     setLoading(false);
@@ -181,6 +185,7 @@ function StaffJobDetail() {
     workerNote,
     date,
     workerId: selectedWorkerId,
+    workerLabel,
     coworkerIds,
     siteId,
   };
@@ -188,6 +193,7 @@ function StaffJobDetail() {
   const vehicle = edit?.vehicle ?? { plateError: false, vinError: false, missingVehicle: false, vinChecksum: null };
   const dateError = edit?.dateError ?? false;
   const vinChanged = edit?.vinChanged ?? false;
+  const labelError = edit?.labelError ?? false;
 
   async function handleSave() {
     if (!job || !appUser || !edit) return;
@@ -247,6 +253,8 @@ function StaffJobDetail() {
       return;
     }
     setSaveError(false);
+    // All jobs' worker filter caches the typed names; this one may be renamed or gone.
+    if (job.worker_label) clearLookupCache();
     // Re-read: the pay sum and new lines' snapshots are the database's.
     await load(job.id, true);
     setSaved(true);
@@ -338,7 +346,7 @@ function StaffJobDetail() {
 
   const savedServiceIds = job.service_ids ?? (job.services ?? []).map((l) => l.service_id);
   const servicesMissing = servicesError || missingServices(savedServiceIds, serviceIds);
-  const fieldsInvalid = vehicle.plateError || vehicle.vinError || vehicle.missingVehicle || dateError;
+  const fieldsInvalid = vehicle.plateError || vehicle.vinError || vehicle.missingVehicle || dateError || labelError;
   const editDirty =
     plate !== (job.plate ?? '') ||
     vin !== (job.vin ?? '') ||
@@ -346,6 +354,7 @@ function StaffJobDetail() {
     workerNote.trim() !== (job.worker_note ?? '').trim() ||
     date !== toLocalInput(job.created_at) ||
     selectedWorkerId !== job.worker_id ||
+    !!edit?.labelChanged ||
     siteId !== job.site_id ||
     !sameSet(coworkerIds, job.coworker_ids ?? []) ||
     !sameSet(serviceIds, savedServiceIds);
@@ -526,6 +535,24 @@ function StaffJobDetail() {
                     ))}
                   </Select>
                 </Field>
+                {/* Only a job logged under a typed name has one to correct (0049);
+                    a new submitter drops it. */}
+                {job.worker_label && selectedWorkerId === job.worker_id && (
+                  <Field
+                    htmlFor="job-worker-label"
+                    label={t('jobDetail.history.fields.worker_label')}
+                    error={labelError ? t('newJob.workerRequired') : undefined}
+                  >
+                    <input
+                      id="job-worker-label"
+                      value={workerLabel}
+                      maxLength={MAX_WORKER_LABEL}
+                      autoComplete="off"
+                      onChange={(e) => setWorkerLabel(cleanWorkerLabel(e.target.value, { typing: true }))}
+                      className={`${fieldClass} ${labelError ? fieldErrorClass : ''}`}
+                    />
+                  </Field>
+                )}
                 <Field htmlFor="job-coworkers" label={t('coworkers.label')}>
                   <CoworkerPicker
                     id="job-coworkers"

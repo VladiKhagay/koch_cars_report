@@ -351,12 +351,8 @@ begin
     raise exception 'jobs_manager label/billing: % / %', v.worker_label, v.billing_code;
   end if;
 
-  -- The label can be cleared but not changed; the clear is audited.
-  begin
-    update jobs set worker_label = 'Other' where id = jl;
-    raise exception 'LEAK: manager changed a label';
-  exception when insufficient_privilege then null;
-  end;
+  -- The label can be cleared; the clear is audited. (Renaming it was refused
+  -- here until 0049 allowed it: scenarios_0049.sql.)
   update jobs set worker_label = null where id = jl;
   if (select worker_label from jobs where id = jl) is not null then
     raise exception 'manager could not clear a label';

@@ -63,8 +63,8 @@ Excel.
   totals, car counts and billing, but not in the submitter's pay, My Stats or
   payroll share. Co-workers on it are paid as usual and see the label
   (`jobs_worker_view.worker_label`). The label is set only at insert, only when
-  the submitter is the owner; it can be cleared but never set or changed later,
-  and reassigning the job (`worker_id` change) clears it. Picker site rules:
+  the submitter is the owner; a manager/admin can correct it later in Job Detail
+  (0049) or clear it, but never add one to an unlabelled job, and reassigning the job (`worker_id` change) clears it. Picker site rules:
   a manager's labelled or on-behalf job is at their own site; an admin's at
   any site. The All jobs worker filter lists the site's people, every admin and
   the typed names; picking an admin also finds the labelled jobs they logged.
@@ -179,6 +179,7 @@ Plain SQL, applied in order via the Supabase SQL editor.
 | `0046_advisor_cleanup.sql` | Supabase advisor cleanup, no behaviour change: `users_select` uses `(select auth.uid())`; the `FOR ALL` admin write policies on `sites`, `users`, `user_sites` and both client-price tables split into insert/update/delete (admin read merged into `*_carasso`); EXECUTE on trigger functions revoked from `PUBLIC`/`anon`/`authenticated`; fixed `search_path` on 4 functions (SECURITY-NOTES §16). 0046 only; web and Worker unaffected. Run `supabase/verify_0046.sql`; behaviour in `supabase/scenarios_0046.sql` |
 | `0047_current_app_user_revoke_public.sql` | `current_app_user()`: EXECUTE granted explicitly to `authenticated`/`service_role`, revoked from `PUBLIC`/`anon`; anon (no JWT) reads of `users`, `jobs` etc. go `200 []` → `401`, signed-in unchanged (SECURITY-NOTES §17). 0047 only; web and Worker unaffected. Run `supabase/verify_0047.sql`; behaviour in `supabase/scenarios_0047.sql` |
 | `0048_report_worker_note_column.sql` | `update_customer_report_config()` also accepts the `worker_note` column key, so the customer report can carry the worker's note; stored layout untouched, column off by default (SECURITY-NOTES §18). Deploy order: **0048 -> web** (without it the new web cannot save the layout). Run `supabase/verify_0048.sql`; behaviour in `supabase/scenarios_0048.sql` |
+| `0049_rename_worker_label.sql` | `jobs_guard_worker_label()` lets a manager/admin replace an existing typed worker name; adding one to an unlabelled job is still refused, reassigning still clears it (SECURITY-NOTES §19). Deploy order: **0049 -> web**. Run `supabase/verify_0049.sql`; behaviour in `supabase/scenarios_0049.sql` |
 
 ### Infrastructure
 - **Cloudflare Workers static assets** hosts the frontend (project

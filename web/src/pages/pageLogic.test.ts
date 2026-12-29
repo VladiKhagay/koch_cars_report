@@ -483,6 +483,7 @@ describe('job detail field edit (planJobEdit)', () => {
     worker_note: 'scratch',
     created_at: '2026-03-02T08:00:00Z',
     worker_id: 'w1',
+    worker_label: null,
     site_id: 's1',
   };
   const now = new Date('2026-03-10T12:00:00Z').getTime();
@@ -493,6 +494,7 @@ describe('job detail field edit (planJobEdit)', () => {
     workerNote: 'scratch',
     date: toLocalInput(base.created_at),
     workerId: '',
+    workerLabel: '',
     coworkerIds: [],
     siteId: '',
   };
@@ -548,6 +550,20 @@ describe('job detail field edit (planJobEdit)', () => {
     expect(plan({ brand: '  Kia ', workerNote: ' scratch ' }).changes).not.toHaveProperty('brand');
     expect(plan({ brand: '  Kia ', workerNote: ' scratch ' }).changes).not.toHaveProperty('worker_note');
     expect(plan({ brand: ' VW ', workerNote: '   ' }).changes).toMatchObject({ brand: 'VW', worker_note: null });
+  });
+
+  it('corrects a typed worker name; never blanks one, adds one, or keeps one on a new submitter (0049)', () => {
+    const labelled = { ...base, worker_label: 'Moshe' };
+    const rename = (d: Partial<JobFieldDraft>) => planJobEdit(labelled, { ...untouched, workerLabel: 'Moshe', ...d }, now);
+    expect(rename({}).changes).not.toHaveProperty('worker_label');
+    expect(rename({ workerLabel: ' Moti ' })).toMatchObject({ blocked: false, changes: { worker_label: 'Moti' } });
+    const blank = rename({ workerLabel: '  ' });
+    expect(blank).toMatchObject({ blocked: true, labelError: true });
+    expect(blank.changes).not.toHaveProperty('worker_label');
+    const moved = rename({ workerId: 'w2', workerLabel: '' });
+    expect(moved.blocked).toBe(false);
+    expect(moved.changes).not.toHaveProperty('worker_label');
+    expect(plan({ workerLabel: 'Moshe' }).changes).not.toHaveProperty('worker_label');
   });
 
   it('drops the (new) submitter from the co-workers', () => {
