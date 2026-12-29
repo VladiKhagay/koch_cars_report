@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carassoRow, gridColumnPlan, gridRows, managerRow } from './jobsGrid';
+import { carassoRow, gridColumnPlan, gridCrew, gridRows, managerRow } from './jobsGrid';
 import { customerRows, mergeColumnSubset, narrowCarassoJob, onlyLines, paymentJobs, paymentJobsFilter } from './exportColumns';
 import { countRows, workerKey } from './statsSource';
 import { lineWrites, missingServices, planJobEdit, type JobFieldDraft, type JobFieldsBase } from './jobDetailLines';
@@ -431,6 +431,16 @@ describe('jobs grid — separate rows edge cases', () => {
       ['j9', 'j1'],
     ]);
     expect(r.coworker_ids).toEqual([]);
+  });
+
+  it('names who logged a typed-name job, after everyone who worked on it', () => {
+    const by = (name: string, submitter: string) => `${name} · ${submitter}`;
+    const worker = { id: 'a1', name: 'Dana' };
+    expect(gridCrew({ crew: null, worker, worker_label: 'Moshe' }, ['Yossi'], by)).toBe('Moshe, Yossi · Dana');
+    expect(gridCrew({ crew: null, worker, worker_label: null }, ['Yossi'], by)).toBe('Dana, Yossi');
+    expect(gridCrew({ crew: null, worker: null, worker_label: 'Moshe' }, [], by)).toBe('Moshe');
+    expect(gridCrew({ crew: null, worker: null, worker_label: null }, [], by)).toBe('—');
+    expect(gridCrew({ crew: 'Moshe', worker: null, worker_label: null }, [], by)).toBe('Moshe');
   });
 
   /* 0040: the grid names a typed-name job by that name; Carasso's comes inside `crew`. */

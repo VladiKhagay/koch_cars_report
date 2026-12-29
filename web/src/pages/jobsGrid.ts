@@ -86,6 +86,20 @@ export function carassoRow(r: CarassoJob): JobRow {
   };
 }
 
+/**
+ * Who worked on a job, for the grid. On a typed name (0040) `loggedBy` adds the
+ * account that submitted it, so filtering by that admin explains its own rows.
+ */
+export function gridCrew(
+  job: Pick<JobRow, 'crew' | 'worker' | 'worker_label'>,
+  coworkers: string[],
+  loggedBy: (name: string, submitter: string) => string,
+): string {
+  if (job.crew !== null) return job.crew;
+  const names = [job.worker_label || job.worker?.name || '—', ...coworkers].join(', ');
+  return job.worker_label && job.worker ? loggedBy(names, job.worker.name) : names;
+}
+
 /** Which columns the grid offers: pure, so the role rules are testable. */
 export function gridColumnPlan(opts: { isCarasso: boolean; showSite: boolean; hideNames: boolean }) {
   return {

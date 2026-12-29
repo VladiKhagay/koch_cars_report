@@ -66,7 +66,8 @@ Excel.
   the submitter is the owner; it can be cleared but never set or changed later,
   and reassigning the job (`worker_id` change) clears it. Picker site rules:
   a manager's labelled or on-behalf job is at their own site; an admin's at
-  any site.
+  any site. The All jobs worker filter lists the site's people, every admin and
+  the typed names; picking an admin also finds the labelled jobs they logged.
 - **There is no upstream vehicle list.** Cars just show up. Validation is
   format-only: VIN length/charset is hard, the ISO 3779 check digit is a *soft*
   warning (non-US VINs legitimately fail it), plate format is a configurable

@@ -536,6 +536,8 @@ export interface JobFilters {
   workerId?: string;
   /** One service or several: a job matches if it has ANY of them. An empty list means "any", same as absent. */
   serviceIds?: string[];
+  /** Only jobs logged under this typed name (0040), exactly. Not for `jobs_carasso`, which has no worker_label. */
+  workerLabel?: string;
   /** Local calendar days, `yyyy-mm-dd`, inclusive at both ends. */
   from?: string;
   to?: string;
@@ -575,6 +577,8 @@ export function applyJobFilters<Q extends JobQuery<Q>>(query: Q, filters: JobFil
   // PostgREST ANDs separate `or` params, so this composes with the search below.
   if (filters.workerId && UUID.test(filters.workerId))
     q = q.or(`worker_id.eq.${filters.workerId},coworker_ids.cs.{${filters.workerId}}`);
+  // `eq`, never the `or` string above: the name is free text.
+  if (filters.workerLabel) q = q.eq('worker_label', filters.workerLabel);
   // Every view the grids read carries `service_ids` (0033): any-match over all of a job's services.
   if (filters.serviceIds?.length) q = q.overlaps('service_ids', filters.serviceIds);
 
@@ -591,6 +595,34 @@ export function applyJobFilters<Q extends JobQuery<Q>>(query: Q, filters: JobFil
   if (term) q = q.or(columns.map((c) => `${c}.ilike.%${term}%`).join(','));
 
   return q;
+}
+
+/**
+ * Worker filter options for staff: a site's people plus every admin, since an
+ * admin can log a job at any site. No site: everyone. `null` if the read failed.
+ */
+export async function fetchFilterWorkers(siteId: string | null) {
+  if (siteId && !UUID.test(siteId)) return null; // it goes into an `or` string below
+  let q = supabase.from('users').select('id,name').order('name');
+  if (siteId) q = q.or(`site_id.eq.${siteId},role.eq.admin`);
+  const { data, error } = await q;
+  return error ? null : (data ?? []);
+}
+
+/** The distinct typed worker names (0040) on a site's jobs, sorted. `null` if the read failed. */
+export async function fetchWorkerLabels(siteId: string | null): Promise<string[] | null> {
+  // ponytail: dedupes the newest 1000 labelled jobs (75 existed in Dec 2026); a distinct view if that fills up.
+  let q = supabase
+    .from('jobs_manager')
+    .select('worker_label')
+    .is('deleted_at', null)
+    .not('worker_label', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  if (siteId) q = q.eq('site_id', siteId);
+  const { data, error } = await q;
+  if (error) return null;
+  return [...new Set((data ?? []).map((r) => r.worker_label as string))].sort((a, b) => a.localeCompare(b));
 }
 
 /**

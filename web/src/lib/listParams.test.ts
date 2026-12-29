@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { backTarget, patchParams, readDate, readIds, readPage, readSort, writeSort } from './listParams';
+import { backTarget, patchParams, readDate, readIds, readPage, readSort, readWorker, writeSort } from './listParams';
 
 const ID = '0b6f3c1e-8a2d-4e5f-9a1b-2c3d4e5f6a7b';
 const p = (s: string) => new URLSearchParams(s);
+
+describe('readWorker', () => {
+  it('reads a user id or a typed name, never both', () => {
+    expect(readWorker(ID)).toEqual({ workerId: ID, workerLabel: '' });
+    expect(readWorker("label:ג'ורג', O.")).toEqual({ workerId: '', workerLabel: "ג'ורג', O." });
+    expect(readWorker(`label:${ID}`)).toEqual({ workerId: '', workerLabel: ID });
+  });
+
+  it('counts characters as the database does, so a long name with emoji still filters', () => {
+    const name = '🚗'.repeat(60);
+    expect(readWorker(`label:${name}`).workerLabel).toBe(name);
+  });
+
+  it('reads garbage as no filter', () => {
+    for (const bad of [null, '', 'Moshe', 'label:', 'label:a\0b', `label:a${String.fromCharCode(0x202e)}b`, `label:${'x'.repeat(61)}`])
+      expect(readWorker(bad)).toEqual({ workerId: '', workerLabel: '' });
+  });
+});
 
 describe('readPage', () => {
   it('is 0-based from a 1-based URL page, page 1 when absent', () => {
