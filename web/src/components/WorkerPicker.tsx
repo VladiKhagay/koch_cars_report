@@ -16,6 +16,7 @@ export default function WorkerPicker({
   value,
   onChange,
   useTerm,
+  fill,
 }: {
   /** The search field's id, for the Field label. */
   id: string;
@@ -24,6 +25,8 @@ export default function WorkerPicker({
   onChange: (id: string) => void;
   /** Offered when nobody matches: take the typed text as-is (New Job's typed name, 0040). */
   useTerm?: { label: (term: string) => string; onUse: (term: string) => void };
+  /** In a wide (`@lg`) container, the list grows to the height its parent gives instead of stopping at 16rem. */
+  fill?: boolean;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
@@ -38,7 +41,7 @@ export default function WorkerPicker({
 
   return (
     <div
-      className="overflow-hidden rounded-xl border border-line-strong bg-surface"
+      className={`overflow-hidden rounded-xl border border-line-strong bg-surface ${fill ? '@lg:flex @lg:min-h-0 @lg:flex-col' : ''}`}
       onKeyDown={(e) => {
         if (e.key === 'Escape') setSearch('');
         // Enter in the search takes the top match, so a typed name is two actions: type, Enter.
@@ -81,7 +84,7 @@ export default function WorkerPicker({
       )}
 
       {listed.length > 0 && (
-        <ul aria-label={t('export.pickWorker')} className="max-h-64 overflow-y-auto border-t border-line">
+        <ul aria-label={t('export.pickWorker')} className={`max-h-64 overflow-y-auto border-t border-line ${fill ? '@lg:max-h-none @lg:min-h-0' : ''}`}>
           {listed.map((w) => (
             <li key={w.id} className="border-b border-line last:border-b-0">
               <button

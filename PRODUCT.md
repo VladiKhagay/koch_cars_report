@@ -132,10 +132,16 @@ the same query under three different identities.
 - Admin Jobs grid: a "Deleted jobs only" checkbox lists soft-deleted jobs (and
   only those), so one can be found, opened and restored.
 - Admin Jobs grid and exports: a grouped/separate toggle for multi-service
-  jobs. Grouped (default) is one row per job with the services joined and
+  jobs. Grouped (the grid's default) is one row per job with the services joined and
   totals summed; separate is one row per service (in exports, with that line's
-  client price or pay share). Paging and counts stay per job. Remembered per browser; exports follow it. Managers always see
-  grouped.
+  client price or pay share). Paging and counts stay per job. Remembered per browser,
+  separately for the grid and each export report; the reports start on separate.
+  Managers and viewers always see grouped.
+- Export screen: one tab per report (customer report, worker payments), each with
+  its own dates, file language and row layout. Both open on the current month.
+  Only the customer report has a site picker; worker payments always cover every
+  site the person worked at. Managers and viewers have the customer report only,
+  so they see no tabs.
 - Customer report export: optional "Worker note" column (0048), a regular column
   in the saved layout. Off by default: an admin can turn it on for everyone, and
   anyone who exports the report can turn it on for their own download.
