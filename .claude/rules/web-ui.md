@@ -20,4 +20,5 @@ Loaded when touching `web/src/`. Background: [ADR-0006](../../docs/decisions/000
 - `xlsx` is pinned to the SheetJS CDN tarball 0.20.3. Don't move it back to the npm registry.
 - `lookupCache.cached()`: one key, one exported loader. Two screens caching different query shapes under the same key get whichever loaded first.
 - Debounced saves, queues and other stateful logic go in a plain `lib/` module with unit tests (as `mealSaveQueue.ts`), not inside a page: there is no DOM test environment, so logic left in a component is untested.
+- Customer-report columns: the saved layout is a default, not a gate (any exporter can tick any offered column for one download). Restrict a column in `availableColumns()`. A new key needs a migration first (0048), or every layout save fails.
 - Missing UI guards are cosmetic; real permission checks are RLS (don't add client-only "security").
