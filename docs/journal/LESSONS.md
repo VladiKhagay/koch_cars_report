@@ -38,3 +38,6 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 31 | A preview started from a worktree can serve another folder's code. Confirm the server's folder before testing. | rule | [operations](../architecture/operations.md) §8 |
 | 32 | Two quick merges start overlapping deploys, and the older can finish last and stay live. Deploys queue per project. | check | `concurrency` in `.github/workflows/deploy-web.yml`, `deploy-worker.yml` |
 | 33 | CI does not run the Docker stack, so a wrangler update broke it unnoticed. Start it after tool updates. | rule | [operations](../architecture/operations.md) §8 |
+| 34 | A column frozen by a trigger leaves typos unfixable: `worker_label` was "set only at insert" (0040) until 0049. Decide the correction path when freezing one. | rule | `.claude/rules/migrations.md` |
+| 35 | A scenario that passes without its migration proves nothing (a rename from "Moshe" to "Moshe"). It must fail at the migration before. | check | `supabase/throwaway.sh` |
+| 36 | Another session can switch the main folder's branch mid-task. Check it before acting, and test from a worktree on other ports. | rule | [operations](../architecture/operations.md) §8 |
