@@ -20,6 +20,7 @@ services:
     environment:
       WRANGLER_SEND_METRICS: "false"
       CI: "true"
+    # ca-certificates: the slim image has none, and workerd won't start without them.
     # Supabase URL/anon key are the same values the web app uses. No
     # service-role key, so /invite fails here — don't test invitations locally.
     # --local: Workers AI can only run remotely and needs a CLOUDFLARE_API_TOKEN,
@@ -28,6 +29,7 @@ services:
       - sh
       - -c
       - >-
+        apt-get update -qq && apt-get install -yqq --no-install-recommends ca-certificates &&
         npm ci --no-audit --no-fund &&
         npx wrangler dev --local --ip 0.0.0.0 --port 8787
         --var "SUPABASE_URL:$$VITE_SUPABASE_URL"
