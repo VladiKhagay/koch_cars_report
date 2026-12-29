@@ -39,18 +39,20 @@ select 'every FK to sites is NO ACTION (delete only an unused site)',
        ) then 'ok' else 'STALE — deleting a site clears users or drops viewer links' end
 
 union all
-select 'sites writes are admin-only (sites_write the only write policy)',
+-- Either shape: sites_write FOR ALL (0001..0045) or the sites_insert /
+-- sites_update / sites_delete trio (0046). Every write policy is admin-only.
+select 'sites writes are admin-only (sites_write, or the 0046 insert/update/delete trio)',
        case when (
-         select count(*) from pg_policies
+         select string_agg(policyname || ':' || cmd, ',' order by policyname)
+         from pg_policies
          where schemaname = 'public' and tablename = 'sites' and cmd <> 'SELECT'
-       ) = 1
-       and exists (
+       ) in ('sites_write:ALL', 'sites_delete:DELETE,sites_insert:INSERT,sites_update:UPDATE')
+       and not exists (
          select 1 from pg_policies
-         where schemaname = 'public' and tablename = 'sites'
-           and policyname = 'sites_write' and cmd = 'ALL'
-           and coalesce(qual, '') like '%''admin''%'
-           and coalesce(with_check, '') like '%''admin''%'
-           and coalesce(qual, '') not like '%manager%'
+         where schemaname = 'public' and tablename = 'sites' and cmd <> 'SELECT'
+           and (coalesce(qual, '') || coalesce(with_check, '') ~ '(manager|worker|carasso)'
+                or (cmd in ('ALL', 'UPDATE', 'DELETE') and coalesce(qual, '') not like '%''admin''%')
+                or (cmd in ('ALL', 'UPDATE', 'INSERT') and coalesce(with_check, '') not like '%''admin''%'))
        ) then 'ok' else 'CHECK — a non-admin may write sites' end
 
 union all

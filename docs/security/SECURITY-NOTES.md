@@ -569,8 +569,9 @@ Accepted (lead decision):
 
 ## 10. Admins rename / disable / delete sites (migration 0041)
 
-- **Admin only.** `sites_write` (0001) is the only write policy on `sites` and
-  is admin-only; there is no manager carve-out (0005's report-config RPC writes
+- **Admin only.** `sites_write` (0001; split by 0046 into `sites_insert`,
+  `sites_update`, `sites_delete`, same expression) holds the only write
+  policies on `sites`, all admin-only; there is no manager carve-out (0005's report-config RPC writes
   `app_settings` since 0027, and the column it wrote was dropped in 0030).
   Managers and workers updating or deleting a site change 0 rows.
 - **No new jobs at a disabled site, in the database.** `jobs_insert` (0040
@@ -598,8 +599,9 @@ Accepted (lead decision):
 ## 11. Per-site VIN / plate rules (migration 0042)
 
 - **Admin only.** The rules are columns on `sites` (`vin_rule`,
-  `plate_rule`, CHECK `required`/`optional`, NOT NULL). `sites_write` is still
-  the only write policy on `sites` and is admin-only; managers and workers
+  `plate_rule`, CHECK `required`/`optional`, NOT NULL). `sites_write` (the
+  0046 insert/update/delete trio since then) is still the only write policy
+  on `sites` and is admin-only; managers and workers
   changing a rule update 0 rows.
 - **Enforced on insert, in the database.** `jobs_insert` is the 0041 policy
   with its sites clause extended: the site must be active, a required VIN /
@@ -787,3 +789,58 @@ What still holds:
       (creates fixtures, impersonates users, ends in ROLLBACK).
 - [ ] Rollback: **0045 down** (commented block in the migration header):
       restores the 0037 body and grants.
+
+## 16. Advisor cleanup: trigger-function EXECUTE, policy split (migration 0046)
+
+What changed, with no change in what any role can read or write:
+
+- **Trigger functions: EXECUTE revoked from `PUBLIC`, `anon` and
+  `authenticated`** on all 29 `returns trigger` functions in `public` (a loop
+  over the catalog, postgres-owned, non-extension). At 0045, 8 were
+  executable through `PUBLIC`, 3 had an explicit `anon` grant, and all 29
+  were granted to `authenticated` by Supabase's default privileges.
+  - Why it is safe: Postgres checks EXECUTE on a trigger function only at
+    `CREATE TRIGGER`, never when the trigger fires, and a trigger function
+    can't be called directly (0A000). `scenarios_0046.sql` part C fires the
+    trigger paths as worker/manager/admin after the revoke and checks their
+    effects. The owner (`postgres`, also used by Studio and `pg_dump`) and
+    `service_role` keep EXECUTE.
+  - New trigger functions get `authenticated` back from the default
+    privileges; `.claude/rules/migrations.md` now says to revoke it.
+- **Policy split.** The `FOR ALL` admin policies on `sites`, `users`,
+  `user_sites`, `job_client_prices` and `job_service_client_prices` became
+  INSERT / UPDATE / DELETE policies with the same admin expression (no `TO`
+  clause, as before). Permissive policies are OR-ed, so the SELECT side is
+  unchanged: on the first three tables every SELECT policy already admits an
+  active admin; on the price tables the admin arm moved into `*_carasso` as
+  `admin or (carasso and can_view_job and not hidden)`; the hide switch
+  still applies to the viewer only. Proved by the part A matrix (6 roles ×
+  select/insert/update/delete on the 5 tables, plus an upsert on
+  `job_service_client_prices`; price reads and the upsert repeated with the
+  switch on), identical on 0045 and 0046, with hard assertions on the admin
+  and viewer price reads and on every non-admin write.
+- **`users_select`** uses `(select auth.uid())` (same result, evaluated once).
+- **Fixed `search_path`** on `set_updated_at`, `photos_stamp_video_expiry`,
+  `photos_guard_update` and `audit_diff` (all security invoker, pg_catalog
+  only), closing `function_search_path_mutable`.
+
+Left open on purpose:
+
+- `current_app_user()` is still executable by `anon` through `PUBLIC` (0010
+  revoked only the explicit `anon` grant). Without a JWT it returns an all-NULL
+  row (no user), so nothing leaks. Revoking it changes anon reads of `users`, `jobs` etc.
+  from `200 []` to `401`, which is a behaviour change; it is deferred to an
+  optional **0047** that needs the product owner's yes. (Anon reads of
+  `sites` are already `401` at 0045: `sites_select` reads `user_sites`, where
+  anon has no grant.)
+
+- [ ] Deploy order: **0046 only**; web and Worker unaffected.
+- [ ] Run `supabase/verify_0046.sql` (read-only): every row `ok`.
+      `verify_0038/0041/0042/0044/0045` still pass.
+- [ ] Re-run the Supabase advisors: `auth_rls_initplan`,
+      `multiple_permissive_policies` (these 5 tables), the trigger-function
+      EXECUTE warnings and `function_search_path_mutable` are gone.
+- [ ] Optional, local/branch database only: `supabase/scenarios_0046.sql`
+      (creates fixtures, impersonates users, ends in ROLLBACK).
+- [ ] Rollback: **0046 down** (commented block in the migration header);
+      run the 0038 down, if ever, only after it.

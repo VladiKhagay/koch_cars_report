@@ -395,7 +395,7 @@ Escalation paths checked specifically:
 | Path | Result |
 |---|---|
 | Worker reads others' jobs | **Blocked.** After 0003, `jobs_select` restricts workers to `u.id = jobs.worker_id`, so `billing_code` and `manager_note` are unreachable, not merely un-rendered. The one legitimate cross-worker read (duplicate VIN) went into a `security definer` function returning a bare id. |
-| Worker promotes self | **Impossible.** `users_write` is admin-only, no self-UPDATE policy exists, and renaming goes through `update_my_name`, which touches only `name`. |
+| Worker promotes self | **Impossible.** `users_write` is admin-only (split in 0046 into `users_insert`/`users_update`/`users_delete`, same admin-only expression), no self-UPDATE policy exists, and renaming goes through `update_my_name`, which touches only `name`. |
 | Worker sets own pay | **Blocked** by the `jobs_apply_worker_price` trigger (worker writes to `worker_price` are overwritten with the catalog price). |
 | Manager sets catalog pay | **Blocked** by `services_guard_worker_price` (0006). |
 | Manager deactivates a peer/admin | **Blocked.** `set_user_active` allows managers only `target.role = 'worker'` at their own site, and nobody can lock themselves out. |
