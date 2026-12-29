@@ -354,7 +354,7 @@ describe('Hebrew exports', () => {
   it('uses the agreed Hebrew customer-report headers, in layout order', () => {
     expect(he([priced])[0]).toEqual([
       'תאריך', 'אתר', 'יצרן', 'רישוי', 'שלדה', 'שירות', 'מק"ט', 'מספר הזמנה', 'עובד',
-      'מחיר לחלק (₪)', 'מחיר כולל (₪)',
+      'מחיר לחלק (₪)', 'מחיר כולל (₪)', 'הערת עובד',
     ]);
   });
 
@@ -363,6 +363,7 @@ describe('Hebrew exports', () => {
     expect(header).toEqual([
       'Date', 'Site', 'Vehicle brand', 'Vehicle registration number', 'VIN', 'Work performed',
       'Catalog number', 'Customer billing code', 'Worker', 'Client unit price (₪)', 'Client total price (₪)',
+      'Worker note',
     ]);
   });
 
@@ -382,13 +383,13 @@ describe('Hebrew exports', () => {
 
   it('writes client prices as numbers and the site name', () => {
     const [, row] = he([priced]);
-    expect(row.slice(9)).toEqual([12.5, 50]);
+    expect(row.slice(9, 11)).toEqual([12.5, 50]);
     expect(row[1]).toBe('Haifa');
   });
 
   it('leaves unpriced jobs blank rather than 0 or "null"', () => {
     const [, row] = he([job({ client_unit_price: null })]);
-    expect(row.slice(9)).toEqual(['', '']);
+    expect(row.slice(9, 11)).toEqual(['', '']);
   });
 
   it('formats dates for the file language', () => {

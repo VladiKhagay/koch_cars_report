@@ -77,6 +77,8 @@ export interface ExportJob {
   vin: string | null;
   brand: string | null;
   billing_code: string | null;
+  /** The worker's free-text note. Customer report only; printed while its column is on. */
+  worker_note?: string | null;
   /**
    * On the payment sheet: the selected person's share of the job, resolved by
    * the caller (shareFor). Only read for a job with no `services`; otherwise the
@@ -107,6 +109,9 @@ export type Cell = string | number | Date;
 
 /* ------------------------------------------------- customer treatment report */
 
+/** Excel's limit for one cell. SheetJS throws past it, and notes have no length limit, so one would fail the whole file. */
+const MAX_CELL_CHARS = 32767;
+
 function customerValue(job: ExportJob, key: ColumnConfig['key'], locale: string, lang: ExportLang): Cell {
   switch (key) {
     case 'date':
@@ -133,6 +138,8 @@ function customerValue(job: ExportJob, key: ColumnConfig['key'], locale: string,
     // A missing worker record prints a blank cell, never "null".
     case 'worker':
       return job.worker?.name ?? '';
+    case 'worker_note':
+      return (job.worker_note ?? '').slice(0, MAX_CELL_CHARS);
   }
 }
 

@@ -491,7 +491,7 @@
     "done": "Downloaded {{file}}",
     "empty": "No jobs in that date range — nothing to export.",
     "downloadCustomer": "Download customer report",
-    "customerHelp": "This file goes to the customer. It contains client prices. It can contain worker names unless an admin has hidden them.",
+    "customerHelp": "This file goes to the customer. It contains client prices. It can contain worker names unless an admin has hidden them. If the Worker note column is on, read the notes before sending: they are free text and may name people.",
     "noColumns": "No columns are switched on, so the report would be blank. Configure it below.",
     "paymentsTitle": "Worker payments",
     "paymentsHelp": "Internal payroll sheet for one person: every job they worked on in the date range, at any site, including shared jobs at their share of the pay. Per-service summary and total. Do not send this to a customer.",
@@ -504,7 +504,7 @@
     "configTitle": "Customer report columns",
     "configSummary_one": "{{count}} column in the customer report.",
     "configSummary_other": "{{count}} columns in the customer report.",
-    "configHelp": "Tick the columns the customer should see and put them in the order you want them in the file. This is the one layout for every customer report; viewers can still switch columns off for a single download.",
+    "configHelp": "Tick the columns the customer should see and put them in the order you want them in the file. This is the one layout for every customer report; anyone exporting can still switch columns on or off for a single download.",
     "configSaved": "Report columns saved",
     "columns": {
       "date": "Date",
@@ -517,7 +517,8 @@
       "worker": "Worker",
       "site": "Site",
       "client_unit_price": "Client unit price (₪)",
-      "client_total_price": "Client total price (₪)"
+      "client_total_price": "Client total price (₪)",
+      "worker_note": "Worker note"
     },
     "language": "File language",
     "languageHint": "Hebrew unless you change it; remembered for you",

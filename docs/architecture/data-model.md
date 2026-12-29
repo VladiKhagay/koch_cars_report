@@ -314,6 +314,18 @@ public.current_app_user() to public;` (in the header). Run
 `supabase/verify_0047.sql`; behaviour in `supabase/scenarios_0047.sql`
 (branch DB only).
 
+**Worker note in the customer report (0048).** `update_customer_report_config()`
+accepts one more column key, `worker_note`; `worker_price` and `manager_note`
+stay rejected. No data access changes: `jobs_manager` and `jobs_carasso` already
+returned the note to every role that exports. The stored layout is not touched,
+so the column is off by default; an admin turns it on for everyone, any
+exporter for their own download. The key list must equal
+`CUSTOMER_COLUMNS` in `web/src/lib/reportConfig.ts` (`reportConfig.test.ts`
+checks it against the newest migration). **Deploy order: 0048 -> web** (the new
+web sends the key on every layout save). **Rollback: web first, then the 0048
+down** (commented in the header). Run `supabase/verify_0048.sql`; behaviour in
+`supabase/scenarios_0048.sql` (branch DB only).
+
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.
 

@@ -30,6 +30,7 @@ const j = (over: Partial<ExportJob> = {}): ExportJob => ({
   service: { name_en: 'Wash', name_he: '', catalog_number: 'C1' },
   client_unit_price: 10,
   client_total_price: 50,
+  worker_note: 'scratch',
   ...over,
 });
 
@@ -50,9 +51,10 @@ describe('spec 4 end to end', () => {
     expect(back.Workbook?.Views?.[0]?.RTL).toBe(true);
     expect(rows[0]).toEqual([
       'תאריך', 'אתר', 'יצרן', 'רישוי', 'שלדה', 'שירות', 'מק"ט', 'מספר הזמנה', 'עובד', 'מחיר לחלק (₪)', 'מחיר כולל (₪)',
+      'הערת עובד',
     ]);
     expect(rows[1][5]).toBe('Wash'); // name_he empty -> name_en
-    expect(rows[1].slice(-2)).toEqual([10, 50]);
+    expect(rows[1].slice(-3)).toEqual([10, 50, 'scratch']);
   });
 
   it('English report is LTR with the English headers', async () => {
@@ -61,7 +63,7 @@ describe('spec 4 end to end', () => {
     expect(back.Workbook?.Views?.[0]?.RTL).toBeFalsy();
     expect(rows[0]).toEqual([
       'Date', 'Site', 'Vehicle brand', 'Vehicle registration number', 'VIN', 'Work performed', 'Catalog number',
-      'Customer billing code', 'Worker', 'Client unit price (₪)', 'Client total price (₪)',
+      'Customer billing code', 'Worker', 'Client unit price (₪)', 'Client total price (₪)', 'Worker note',
     ]);
   });
 
