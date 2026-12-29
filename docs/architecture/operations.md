@@ -27,6 +27,11 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   own `web/` (it needs `npm ci` and a link to the main folder's `web/.env.local`)
   and confirm the folder with `lsof -a -p <pid> -d cwd` before testing. This is
   production data too.
+- **Two sessions, one folder.** Another session can switch the main folder's
+  branch under you: check `git status -sb` before committing or starting a stack.
+  To test a branch while the stack on 5173 is in use, run a second one from a
+  worktree: a copy of `docker-compose.yml` with other host ports, its own
+  `-p <name>`, and `ALLOWED_ORIGINS` / `VITE_WORKER_URL` set to those ports.
 - **Workers AI cost.** The $5 Workers plan includes 10k neurons per day (no
   carry-over), then $0.011 per 1k. The free plan is not an option: Worker CPU
   p99 is 40–130ms against its 10ms limit. Estimate from jobs per day ×

@@ -36,3 +36,6 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 29 | A filter's option list must include everyone who can own a row in that scope: admins log jobs at any site, so a site-only worker list hid them. | rule + check | `.claude/rules/web-ui.md`; `web/src/lib/filterOptions.test.ts` |
 | 30 | Text added to a table cell also squeezes the other columns; it passed review and tests, then doubled row height on real data. Compare row heights in a browser. | rule | `.claude/rules/web-ui.md` |
 | 31 | A preview started from a worktree can serve another folder's code. Confirm the server's folder before testing. | rule | [operations](../architecture/operations.md) §8 |
+| 34 | A column frozen by a trigger leaves typos unfixable: `worker_label` was "set only at insert" (0040) until 0049. Decide the correction path when freezing one. | rule | `.claude/rules/migrations.md` |
+| 35 | A scenario that passes without its migration proves nothing (a rename from "Moshe" to "Moshe"). It must fail at the migration before. | check | `supabase/throwaway.sh` |
+| 36 | Another session can switch the main folder's branch mid-task. Check it before acting, and test from a worktree on other ports. | rule | [operations](../architecture/operations.md) §8 |
