@@ -309,6 +309,8 @@
     "filtersActive": "Active",
     "title": "All jobs",
     "onlyMissingBilling": "Missing reservation number",
+    "onlyDeleted": "Deleted jobs only",
+    "deletedNotice": "Showing deleted jobs only. To restore one, open it and choose “Restore” under “More actions”.",
     "lead": "Every job, newest first. Fill in reservation numbers here.",
     "search": "Search plate, VIN, or reservation number",
     "date": "Date",

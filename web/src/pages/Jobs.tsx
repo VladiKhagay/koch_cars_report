@@ -28,7 +28,7 @@ import { cached } from '../lib/lookupCache';
 import { useMainScrollRestore } from '../lib/useMainScroll';
 import type { AppUser, CarassoJob, PreviousJob, Service } from '../lib/types';
 import { describePreviousJob } from '../components/previousJob';
-import { carassoRow, gridColumnPlan, gridCrew, gridRows, managerRow, type JobRow } from './jobsGrid';
+import { carassoRow, deletedScope, gridColumnPlan, gridCrew, gridRows, managerRow, type JobRow } from './jobsGrid';
 import BillingInput from '../components/BillingInput';
 import StatusBanner from '../components/StatusBanner';
 import {
@@ -152,7 +152,12 @@ function buildColumns(
       // The plate is the handle on the record, so it is also the way into it.
       // A job may have no plate at all (see the vin column's own note).
       cell: ({ row, getValue }) => (
-        <Link to={`/jobs/${row.original.id}`} state={FROM_LIST} className="whitespace-nowrap underline-offset-2 hover:underline">
+        <Link
+          to={`/jobs/${row.original.id}`}
+          state={FROM_LIST}
+          // Struck through when deleted: the badge's column can be scrolled out of view.
+          className={`whitespace-nowrap underline-offset-2 ${row.original.deleted_at ? 'line-through' : 'hover:underline'}`}
+        >
           <CellTitle mono>{getValue() ?? '—'}</CellTitle>
         </Link>
       ),
@@ -173,7 +178,7 @@ function buildColumns(
       id: 'billing',
       header: () => t('jobs.billingCode'),
       cell: ({ row }) =>
-        plan.editBilling ? (
+        plan.editBilling && !row.original.deleted_at ? (
           <BillingCell job={row.original} handlers={handlers} />
         ) : (
           <CellMuted mono>{row.original.billing_code ?? '—'}</CellMuted>
@@ -183,8 +188,11 @@ function buildColumns(
       id: 'flags',
       header: () => t('jobs.flags'),
       // In "separate" a job spans several rows: the flag (and its panel) sits on the first only.
+      // A deleted job says so instead: its panel would only offer to delete it again.
       cell: ({ row, table }) =>
-        row.original.duplicate_of_job_id &&
+        row.original.deleted_at ? (
+          <Badge tone="danger" icon="trash">{t('jobDetail.deleted')}</Badge>
+        ) : row.original.duplicate_of_job_id &&
         (row.index === 0 || table.getRowModel().rows[row.index - 1]?.original.id !== row.original.id) ? (
           <IconButton
             icon="alertTriangle"
@@ -239,13 +247,15 @@ export default function Jobs() {
   updateRef.current = update;
   const search = params.get('q') ?? '';
   const missingBilling = params.get('billing') === 'missing';
+  // The list a deleted job is restored from.
+  const { onlyDeleted: showDeleted, excludeDeleted } = deletedScope(appUser?.role, params.get('deleted'));
   const workerParam = readWorker(params.get('worker'));
   const serviceFilter = readIds(params.get('svc'))[0] ?? '';
   const from = readDate(params.get('from'));
   const to = readDate(params.get('to'));
   const page = readPage(params);
   const [filtersOpen, setFiltersOpen] = useState(
-    Boolean(search || missingBilling || workerParam.workerId || workerParam.workerLabel || serviceFilter || from || to),
+    Boolean(search || missingBilling || showDeleted || workerParam.workerId || workerParam.workerLabel || serviceFilter || from || to),
   );
 
   /* Paging swapped the rows out from under the reader: you pressed Next at the
@@ -365,8 +375,7 @@ export default function Jobs() {
           .from('jobs_manager')
           .select('*, worker:users!jobs_worker_id_fkey(id,name)', {
             count: 'exact',
-          })
-          .is('deleted_at', null);
+          });
     const q = applyJobFilters(
       base
         .order('created_at', { ascending: false })
@@ -380,6 +389,8 @@ export default function Jobs() {
         to,
         search,
         missingBilling,
+        excludeDeleted,
+        onlyDeleted: showDeleted,
       },
     );
 
@@ -404,7 +415,7 @@ export default function Jobs() {
       setTotal(count ?? 0);
     }
     setLoading(false);
-  }, [page, isCarasso, siteKey, workerFilter, labelFilter, serviceFilter, from, to, search, missingBilling]);
+  }, [page, isCarasso, siteKey, workerFilter, labelFilter, serviceFilter, from, to, search, missingBilling, showDeleted, excludeDeleted]);
 
   // Debounced so typing a plate doesn't fire a query per keystroke. (Every
   // filter change clears the page in the same URL write, so it is one load.)
@@ -599,7 +610,7 @@ export default function Jobs() {
   const firstShown = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const lastShown = Math.min(total, page * PAGE_SIZE + rows.length);
   const filtered = Boolean(
-    search || missingBilling || workerFilter || labelFilter || serviceFilter || from || to || (showSiteFilter && (siteFilter ?? '') !== (siteId ?? '')),
+    search || missingBilling || showDeleted || workerFilter || labelFilter || serviceFilter || from || to || (showSiteFilter && (siteFilter ?? '') !== (siteId ?? '')),
   );
 
   return (
@@ -620,6 +631,7 @@ export default function Jobs() {
 
       {/* The table, the states it can be in, and its pager. */}
       <Group>
+        {showDeleted && <StatusBanner tone="warning">{t('jobs.deletedNotice')}</StatusBanner>}
         <TableCard
           stickyHeader
           toolbar={
@@ -731,6 +743,18 @@ export default function Jobs() {
                   {t('jobs.onlyMissingBilling')}
                 </label>
 
+                {appUser?.role === 'admin' && (
+                  <label className="inline-flex min-h-control items-center gap-2 text-sm font-medium text-ink-700">
+                    <input
+                      type="checkbox"
+                      checked={showDeleted}
+                      onChange={(e) => update({ deleted: e.target.checked ? '1' : null })}
+                      className="size-5 accent-ink-900"
+                    />
+                    {t('jobs.onlyDeleted')}
+                  </label>
+                )}
+
                 {filtered && (
                   <Button
                     variant="secondary"
@@ -738,7 +762,7 @@ export default function Jobs() {
                     onClick={() => {
                       // One URL write (page included), so one load.
                       setTerm('');
-                      update({ q: null, billing: null, worker: null, svc: null, from: null, to: null });
+                      update({ q: null, billing: null, deleted: null, worker: null, svc: null, from: null, to: null });
                       // Not remembered (ADR-0008 setSiteChoice untouched): the next visit opens on the saved pick.
                       if (showSiteFilter) setSiteFilterState(siteId);
                     }}

@@ -17,6 +17,8 @@ export interface JobRow {
   brand: string | null;
   billing_code: string | null;
   duplicate_of_job_id: string | null;
+  /** Set on a soft-deleted job, which only an admin's "Deleted jobs" view lists. */
+  deleted_at: string | null;
   coworker_ids: string[];
   worker: { id: string; name: string } | null;
   /** A typed name standing in for the worker (0040); managers/admins only. */
@@ -45,6 +47,7 @@ export function managerRow(
     brand: r.brand,
     billing_code: r.billing_code,
     duplicate_of_job_id: r.duplicate_of_job_id,
+    deleted_at: r.deleted_at,
     coworker_ids: r.coworker_ids ?? [],
     worker: r.worker,
     worker_label: r.worker_label ?? null,
@@ -72,6 +75,7 @@ export function carassoRow(r: CarassoJob): JobRow {
     brand: r.brand,
     billing_code: r.billing_code,
     duplicate_of_job_id: null,
+    deleted_at: null, // the view drops deleted jobs
     coworker_ids: [],
     worker: null,
     // jobs_carasso folds a typed name into `crew` (and hides it with the rest).
@@ -110,3 +114,13 @@ export function gridColumnPlan(opts: { isCarasso: boolean; showSite: boolean; hi
   };
 }
 
+
+/**
+ * Which side of soft delete the grid asks for. Only an admin gets the deleted
+ * list, whatever the URL says. Carasso gets neither filter: its view has no
+ * `deleted_at` (naming it fails the query) and drops deleted jobs itself.
+ */
+export function deletedScope(role: string | undefined, param: string | null) {
+  const onlyDeleted = role === 'admin' && param === '1';
+  return { onlyDeleted, excludeDeleted: role !== 'carasso' && !onlyDeleted };
+}
