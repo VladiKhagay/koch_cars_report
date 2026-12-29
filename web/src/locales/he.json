@@ -339,6 +339,7 @@
     "allSites": "כל האתרים",
     "allWorkers": "כל העובדים",
     "noAccount": "ללא חשבון",
+    "loggedBy": "נרשם על ידי {{submitter}}",
     "allServices": "כל השירותים",
     "from": "מתאריך",
     "to": "עד תאריך",

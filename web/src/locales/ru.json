@@ -340,6 +340,7 @@
     "allSites": "Все площадки",
     "allWorkers": "Все работники",
     "noAccount": "Без аккаунта",
+    "loggedBy": "внесено: {{submitter}}",
     "allServices": "Все услуги",
     "from": "С",
     "to": "По",

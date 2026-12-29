@@ -77,8 +77,8 @@ interface Handlers {
   openDuplicate: (jobId: string) => void;
   siteName: (id: string) => string;
   serviceName: (job: JobRow) => string;
-  /** Submitter, then co-workers: "Dana, Avi". */
-  crewName: (job: JobRow) => string;
+  /** Everyone on the job ("Dana, Avi"), and who logged it when that is someone else (0040). */
+  crew: (job: JobRow) => ReturnType<typeof gridCrew>;
   locale: string;
 }
 
@@ -97,7 +97,7 @@ function BillingCell({ job, handlers }: { job: JobRow; handlers: React.RefObject
 /* ----------------------------------------------------------------- columns */
 
 function buildColumns(
-  t: (key: string) => string,
+  t: (key: string, values?: Record<string, string>) => string,
   handlers: React.RefObject<Handlers>,
   plan: ReturnType<typeof gridColumnPlan>,
 ) {
@@ -130,10 +130,21 @@ function buildColumns(
         </span>
       ),
     }),
-    helper.accessor((row) => handlers.current.crewName(row), {
+    helper.accessor((row) => handlers.current.crew(row), {
       id: 'worker',
       header: () => t('jobs.worker'),
-      cell: ({ getValue }) => <CellMuted>{getValue()}</CellMuted>,
+      // The submitter gets a line of its own that never wraps: inline, it made the row twice as tall.
+      cell: ({ getValue }) => {
+        const { names, loggedBy } = getValue();
+        return (
+          <>
+            <CellMuted>{names}</CellMuted>
+            {loggedBy && (
+              <span className="block whitespace-nowrap text-xs text-ink-600">{t('jobs.loggedBy', { submitter: loggedBy })}</span>
+            )}
+          </>
+        );
+      },
     }),
     helper.accessor('plate', {
       id: 'plate',
@@ -464,12 +475,9 @@ export default function Jobs() {
 
   // Carasso reads crew names from jobs_carasso and may not call list_staff.
   const staff = useStaff(!isCarasso);
-  const crewName = useCallback(
-    (job: JobRow): string =>
-      gridCrew(job, staffNames(staff, job.coworker_ids ?? []), (name, submitter) =>
-        t('jobDetail.loggedBy', { name, submitter }),
-      ),
-    [staff, t],
+  const crew = useCallback(
+    (job: JobRow) => gridCrew(job, staffNames(staff, job.coworker_ids ?? [])),
+    [staff],
   );
 
   const saveBillingCode = useCallback(
@@ -530,12 +538,12 @@ export default function Jobs() {
     openDuplicate,
     siteName,
     serviceName,
-    crewName,
+    crew,
     locale: i18n.language,
   });
   // Refreshed every render, but the ref identity never changes — so `columns`
   // below can be built once and still call the current closures.
-  handlers.current = { saveBillingCode, openDuplicate, siteName, serviceName, crewName, locale: i18n.language };
+  handlers.current = { saveBillingCode, openDuplicate, siteName, serviceName, crew, locale: i18n.language };
 
   const columns = useMemo(() => buildColumns(t, handlers, plan), [t, plan]);
 
@@ -742,7 +750,7 @@ export default function Jobs() {
             </div>
           }
         >
-          <Table minWidth={68}>
+          <Table minWidth={isCarasso ? 68 : 72}>
             <THead>
               {table.getHeaderGroups().map((group) => (
                 <tr key={group.id}>

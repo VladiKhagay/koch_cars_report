@@ -93,11 +93,10 @@ export function carassoRow(r: CarassoJob): JobRow {
 export function gridCrew(
   job: Pick<JobRow, 'crew' | 'worker' | 'worker_label'>,
   coworkers: string[],
-  loggedBy: (name: string, submitter: string) => string,
-): string {
-  if (job.crew !== null) return job.crew;
+): { names: string; loggedBy: string | null } {
+  if (job.crew !== null) return { names: job.crew, loggedBy: null };
   const names = [job.worker_label || job.worker?.name || '—', ...coworkers].join(', ');
-  return job.worker_label && job.worker ? loggedBy(names, job.worker.name) : names;
+  return { names, loggedBy: (job.worker_label && job.worker?.name) || null };
 }
 
 /** Which columns the grid offers: pure, so the role rules are testable. */

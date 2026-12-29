@@ -433,14 +433,15 @@ describe('jobs grid — separate rows edge cases', () => {
     expect(r.coworker_ids).toEqual([]);
   });
 
-  it('names who logged a typed-name job, after everyone who worked on it', () => {
-    const by = (name: string, submitter: string) => `${name} · ${submitter}`;
+  it('names who logged a typed-name job, apart from everyone who worked on it', () => {
     const worker = { id: 'a1', name: 'Dana' };
-    expect(gridCrew({ crew: null, worker, worker_label: 'Moshe' }, ['Yossi'], by)).toBe('Moshe, Yossi · Dana');
-    expect(gridCrew({ crew: null, worker, worker_label: null }, ['Yossi'], by)).toBe('Dana, Yossi');
-    expect(gridCrew({ crew: null, worker: null, worker_label: 'Moshe' }, [], by)).toBe('Moshe');
-    expect(gridCrew({ crew: null, worker: null, worker_label: null }, [], by)).toBe('—');
-    expect(gridCrew({ crew: 'Moshe', worker: null, worker_label: null }, [], by)).toBe('Moshe');
+    const crew = (worker_label: string | null, w: typeof worker | null, names: string[] = []) =>
+      gridCrew({ crew: null, worker: w, worker_label }, names);
+    expect(crew('Moshe', worker, ['Yossi'])).toEqual({ names: 'Moshe, Yossi', loggedBy: 'Dana' });
+    expect(crew(null, worker, ['Yossi'])).toEqual({ names: 'Dana, Yossi', loggedBy: null });
+    expect(crew('Moshe', null)).toEqual({ names: 'Moshe', loggedBy: null });
+    expect(crew(null, null)).toEqual({ names: '—', loggedBy: null });
+    expect(gridCrew({ crew: 'Moshe', worker: null, worker_label: null }, [])).toEqual({ names: 'Moshe', loggedBy: null });
   });
 
   /* 0040: the grid names a typed-name job by that name; Carasso's comes inside `crew`. */
