@@ -128,7 +128,7 @@ export default function AdminSites() {
   }
 
   /* Which of VIN / plate a NEW job at this site must have (0042). Admin-only in
-     the database (sites_write); existing jobs and their edits are unaffected. */
+     the database (sites_update, 0046); existing jobs and their edits are unaffected. */
   async function handleRules(site: Site) {
     if (saving) return;
     setSaving(true);

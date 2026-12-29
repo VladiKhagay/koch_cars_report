@@ -281,6 +281,26 @@ doesn't return `crew` right away: `notify pgrst, 'reload schema';`. Run
 `supabase/verify_0045.sql` (and `verify_0037.sql`, still all ok); behaviour
 in `supabase/scenarios_0045.sql` (branch DB only).
 
+**Advisor cleanup (0046).** Clears the Supabase advisor warnings with no
+change for any role. `users_select` calls `(select auth.uid())` once per
+query. The `FOR ALL` admin write policies on `sites`, `users`, `user_sites`,
+`job_client_prices` and `job_service_client_prices` are now `<table>_insert`,
+`_update` and `_delete` with the same admin-only expression; on the two price
+tables the admin read moved into the `*_carasso` SELECT policy
+(`admin or (carasso, own sites, unless hide_client_prices)`), names kept.
+EXECUTE on every trigger function in `public` is revoked from `PUBLIC`,
+`anon` and `authenticated` (Postgres checks it only at `CREATE TRIGGER`, so
+triggers fire as before). `set_updated_at`, `photos_stamp_video_expiry`,
+`photos_guard_update` and `audit_diff` get `search_path = public`.
+`current_app_user()` keeps its `PUBLIC` grant (optional 0047, not written).
+**Deploy order: 0046 only; web and Worker unaffected.** **Rollback: 0046 down**
+(commented in the header; restores the 0045 policies and the live ACLs; run
+the 0038 down, if ever, only after it). Run `supabase/verify_0046.sql` (and
+`verify_0038/0041/0042/0044/0045`, still all ok; 0041/0042 accept either
+policy shape); behaviour in `supabase/scenarios_0046.sql` (branch DB only:
+part A prints a role × table × operation matrix that must be identical on a
+0045 and a 0046 database; part C fires the trigger paths as normal roles).
+
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.
 

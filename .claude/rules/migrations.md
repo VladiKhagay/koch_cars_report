@@ -21,4 +21,5 @@ Loaded when touching `supabase/`. Background: [ADR-0001](../../docs/decisions/00
 - Invisible or format characters (NBSP, zero-width, bidi, BOM) go in SQL as `\uXXXX` escapes, never raw: editors strip them and verify scripts can't match them. `web/src/lib/sqlInvisibleChars.test.ts` enforces this (0043 is grandfathered).
 - Before handing a migration over, apply 0001..00NN to a throwaway `postgres:16` container with a small Supabase stub (roles, `auth.users`, `auth.uid()` from JWT claims) and run its `verify`/`scenarios`. Add the local `postgrest/postgrest` image to try the client's real queries.
 - New functions: revoke `EXECUTE` from `anon` explicitly. Revoking from `public` is not enough (SECURITY-AUDIT N-1).
+- Trigger functions (`returns trigger`): `revoke execute ... from public, anon, authenticated`. Supabase's default privileges re-grant every new function to `authenticated`; triggers fire without EXECUTE (0046).
 - Update `docs/architecture/data-model.md` (migration table + section) and `docs/security/SECURITY-NOTES.md` (new numbered section) in the same change.
