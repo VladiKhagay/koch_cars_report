@@ -136,7 +136,7 @@ the same query under three different identities.
   totals summed; separate is one row per service (in exports, with that line's
   client price or pay share). Paging and counts stay per job. Remembered per browser,
   separately for the grid and each export report; the reports start on separate.
-  Managers always see grouped.
+  Managers and viewers always see grouped.
 - Export screen: one tab per report (customer report, worker payments), each with
   its own dates, file language and row layout. Both open on the current month.
   Only the customer report has a site picker; worker payments always cover every
