@@ -533,8 +533,8 @@ Label rules (`jobs_worker_label_check` + `jobs_guard_worker_label`):
 - A **worker's** label at INSERT is **rejected** (RLS, 42501). A worker's
   write to the label on UPDATE is **silently reverted** (0021 style: a client
   resending the whole row must not fail). Manager/admin: the label can be
-  cleared but never set or changed after insert (42501); reassigning the job
-  (`worker_id` change) clears it.
+  cleared, or replaced since 0049 (§19), but never added to an unlabelled job
+  (42501); reassigning the job (`worker_id` change) clears it.
 - Carasso: `jobs_carasso.crew` shows the label in place of the submitter's
   name and `worker_id` is NULL for a labelled job, so `carasso_crew()` never
   lists the submitter. With `hide_worker_names` on, crew and `worker_id` are
@@ -906,3 +906,23 @@ the function (admin-only, security definer, grants) is 0027's, unchanged.
 - [ ] Run `supabase/verify_0048.sql` (read-only): every row `ok`.
 - [ ] Optional, local/branch database only: `supabase/scenarios_0048.sql`.
 - [ ] Rollback: web first, then **0048 down** (commented block in the header).
+
+## 19. Correcting a typed worker name (migration 0049)
+
+0040 refused every change to `jobs.worker_label` after insert. 0049 relaxes
+`jobs_guard_worker_label()` for one case: a manager/admin replacing an
+**existing** label on a job whose owner stays the same.
+
+- **No account's pay changes.** A labelled job pays its submitter nothing before
+  and after a rename. Totals per typed name (Analytics, stats export) follow
+  the new name, past periods included. Adding a label to an unlabelled job, which would take it out
+  of a worker's pay, is still 42501.
+- **No new reach.** Which jobs can be updated is `jobs_update`'s, unchanged;
+  the same callers could already clear the label or reassign the job.
+- A worker's write is still reverted, reassigning still clears, the CHECK still
+  limits the text, and `jobs_audit` logs the old and new name.
+
+- [ ] Deploy order: **0049 -> web**. Without 0049, saving a renamed job fails.
+- [ ] Run `supabase/verify_0049.sql` (read-only): every row `ok`.
+- [ ] Optional, local/branch database only: `supabase/scenarios_0049.sql`.
+- [ ] Rollback: web first, then **0049 down** (commented block in the header).

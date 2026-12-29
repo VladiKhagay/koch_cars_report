@@ -2,6 +2,7 @@ import { parsePrice } from '../lib/clientPrices';
 import { toLocalInput } from '../lib/formatDate';
 import type { Job } from '../lib/types';
 import { normalizeVehicle } from '../lib/vin';
+import { cleanWorkerLabel } from './workerJobs';
 
 /** One service line's money as typed by an admin (strings: they live in inputs). */
 export interface LineMoney {
@@ -59,12 +60,14 @@ export interface JobFieldDraft {
   date: string;
   /** '' = keep the job's. */
   workerId: string;
+  /** The typed name (0040); only a job that already has one can be renamed (0049). */
+  workerLabel: string;
   coworkerIds: string[];
   /** '' = keep the job's. */
   siteId: string;
 }
 
-export type JobFieldsBase = Pick<Job, 'plate' | 'vin' | 'brand' | 'worker_note' | 'created_at' | 'worker_id' | 'site_id'>;
+export type JobFieldsBase = Pick<Job, 'plate' | 'vin' | 'brand' | 'worker_note' | 'created_at' | 'worker_id' | 'worker_label' | 'site_id'>;
 
 const trimmedOrNull = (v: string | null | undefined) => v?.trim() || null;
 
@@ -79,6 +82,9 @@ const trimmedOrNull = (v: string | null | undefined) => v?.trim() || null;
  * failure only sets vin_valid_checksum false (a warning, never blocking). The
  * date must not be empty or in the future, and is checked only when changed
  * (a phone clock behind the server never blocks a job logged moments ago).
+ * A typed worker name can be corrected but not blanked (that would make the job
+ * its submitter's own pay); on a new submitter it is ignored, as the database
+ * clears it.
  */
 export function planJobEdit(job: JobFieldsBase, d: JobFieldDraft, now: number) {
   const plateChanged = d.plate !== (job.plate ?? '');
@@ -88,6 +94,9 @@ export function planJobEdit(job: JobFieldsBase, d: JobFieldDraft, now: number) {
   const dateChanged = d.date !== toLocalInput(job.created_at);
   const dateError = dateChanged && (!d.date || new Date(d.date).getTime() > now);
   const workerId = d.workerId || job.worker_id;
+  const labelChanged = !!job.worker_label && workerId === job.worker_id && d.workerLabel !== job.worker_label;
+  const workerLabel = cleanWorkerLabel(d.workerLabel);
+  const labelError = labelChanged && !workerLabel;
   const brand = trimmedOrNull(d.brand);
   const workerNote = trimmedOrNull(d.workerNote);
   const changes = {
@@ -95,6 +104,7 @@ export function planJobEdit(job: JobFieldsBase, d: JobFieldDraft, now: number) {
     // The submitter can't also be their own co-worker (the trigger would drop them anyway).
     coworker_ids: d.coworkerIds.filter((id) => id !== workerId),
     site_id: d.siteId || job.site_id,
+    ...(labelChanged && !labelError ? { worker_label: workerLabel } : {}),
     ...(plateChanged ? { plate: vehicle.plate } : {}),
     ...(vinChanged ? { vin: vehicle.vin, vin_valid_checksum: vehicle.vinChecksum } : {}),
     // Compared with the STORED text, not its trimmed form: a value saved with stray
@@ -103,6 +113,6 @@ export function planJobEdit(job: JobFieldsBase, d: JobFieldDraft, now: number) {
     ...(workerNote !== (job.worker_note ?? null) ? { worker_note: workerNote } : {}),
     ...(dateChanged && !dateError ? { created_at: new Date(d.date).toISOString() } : {}),
   };
-  const blocked = vehicle.plateError || vehicle.vinError || vehicle.missingVehicle || dateError;
-  return { vehicle, dateError, plateChanged, vinChanged, blocked, changes };
+  const blocked = vehicle.plateError || vehicle.vinError || vehicle.missingVehicle || dateError || labelError;
+  return { vehicle, dateError, labelChanged, labelError, plateChanged, vinChanged, blocked, changes };
 }

@@ -326,6 +326,14 @@ web sends the key on every layout save). **Rollback: web first, then the 0048
 down** (commented in the header). Run `supabase/verify_0048.sql`; behaviour in
 `supabase/scenarios_0048.sql` (branch DB only).
 
+**Correcting a typed worker name (0049).** Job Detail lets a manager/admin
+rename `jobs.worker_label` on a job that has one. `jobs_guard_worker_label()`
+still refuses adding a label to an unlabelled job (it would remove the owner's
+pay) and still clears it on reassignment; the web never sends a blank name.
+**Deploy order: 0049 -> web** (0040 refuses the rename). **Rollback: web first,
+then the 0049 down** (commented in the header). Run `supabase/verify_0049.sql`;
+behaviour in `supabase/scenarios_0049.sql` (branch DB only).
+
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.
 
