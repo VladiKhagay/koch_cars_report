@@ -129,6 +129,8 @@ the same query under three different identities.
 - Manager: per-site day view, plate/VIN/worker search, billing code and manager
   note entry, photo access, soft delete and restore, XLSX export by date range.
   The service filter matches a job that has any of the chosen services.
+- Admin Jobs grid: a "Deleted jobs only" checkbox lists soft-deleted jobs (and
+  only those), so one can be found, opened and restored.
 - Admin Jobs grid and exports: a grouped/separate toggle for multi-service
   jobs. Grouped (default) is one row per job with the services joined and
   totals summed; separate is one row per service (in exports, with that line's

@@ -708,6 +708,7 @@ function recorder() {
     lte: (c: string, v: string) => (calls.push(['lte', c, v]), q),
     or: (f: string) => (calls.push(['or', f]), q),
     is: (c: string, v: null) => (calls.push(['is', c, String(v)]), q),
+    not: (c: string, op: string, v: null) => (calls.push(['not', c, op, String(v)]), q),
   };
   return q;
 }
@@ -779,6 +780,12 @@ describe('applyJobFilters', () => {
   it('drops soft-deleted jobs only when asked', () => {
     expect(applyJobFilters(recorder(), { excludeDeleted: true }).calls).toEqual([['is', 'deleted_at', 'null']]);
     expect(applyJobFilters(recorder(), { excludeDeleted: false }).calls).toEqual([]);
+  });
+
+  it('keeps only soft-deleted jobs for the admin restore list', () => {
+    expect(applyJobFilters(recorder(), { excludeDeleted: false, onlyDeleted: true }).calls).toEqual([
+      ['not', 'deleted_at', 'is', 'null'],
+    ]);
   });
 
   it('adds nothing at all when no filter is set', () => {

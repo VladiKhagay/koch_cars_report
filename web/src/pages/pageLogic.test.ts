@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carassoRow, gridColumnPlan, gridCrew, gridRows, managerRow } from './jobsGrid';
+import { carassoRow, deletedScope, gridColumnPlan, gridCrew, gridRows, managerRow } from './jobsGrid';
 import { customerRows, mergeColumnSubset, narrowCarassoJob, onlyLines, paymentJobs, paymentJobsFilter } from './exportColumns';
 import { countRows, workerKey } from './statsSource';
 import { lineWrites, missingServices, planJobEdit, type JobFieldDraft, type JobFieldsBase } from './jobDetailLines';
@@ -110,7 +110,7 @@ describe('jobs grid service rows', () => {
   it('manager rows drop the lines\' pay and shares', () => {
     const row = managerRow({
       id: 'j1', site_id: 's1', created_at: job.created_at, plate: 'P', vin: null, brand: null, billing_code: null,
-      duplicate_of_job_id: null, coworker_ids: [], worker: { id: 'w', name: 'Dana' },
+      duplicate_of_job_id: null, deleted_at: null, coworker_ids: [], worker: { id: 'w', name: 'Dana' },
       services: [{ name_en: 'Wash', worker_price: 40, submitter_share: 20, coworker_share: 20 } as never],
     });
     expect(row.services).toEqual([{ name_en: 'Wash', name_ru: undefined, name_he: undefined }]);
@@ -422,7 +422,7 @@ describe('jobs grid — separate rows edge cases', () => {
   it('separate rows keep the job id and duplicate flag on every row of the job', () => {
     const r = managerRow({
       id: 'j9', site_id: 's1', created_at: job.created_at, plate: 'P', vin: null, brand: null, billing_code: null,
-      duplicate_of_job_id: 'j1', coworker_ids: undefined as never, worker: null,
+      duplicate_of_job_id: 'j1', deleted_at: null, coworker_ids: undefined as never, worker: null,
       services: [{ name_en: 'A' }, { name_en: 'B' }],
     });
     const rows = gridRows([r], 'separate');
@@ -431,6 +431,9 @@ describe('jobs grid — separate rows edge cases', () => {
       ['j9', 'j1'],
     ]);
     expect(r.coworker_ids).toEqual([]);
+    // A deleted job is marked on each of its rows.
+    const gone = gridRows([{ ...r, deleted_at: '2026-12-01T00:00:00Z' }], 'separate');
+    expect(gone.every((x) => x.deleted_at)).toBe(true);
   });
 
   it('names who logged a typed-name job, apart from everyone who worked on it', () => {
@@ -448,7 +451,7 @@ describe('jobs grid — separate rows edge cases', () => {
   it('carries a typed worker name on a manager row only', () => {
     const base = {
       id: 'j9', site_id: 's1', created_at: job.created_at, plate: 'P', vin: null, brand: null, billing_code: null,
-      duplicate_of_job_id: null, coworker_ids: [], worker: { id: 'm1', name: 'Manager' },
+      duplicate_of_job_id: null, deleted_at: null, coworker_ids: [], worker: { id: 'm1', name: 'Manager' },
     };
     const labelled = managerRow({ ...base, worker_label: 'Moshe' });
     expect(labelled.worker_label).toBe('Moshe');
@@ -760,5 +763,15 @@ describe('customer report service filter — edge cases (test-engineer)', () => 
     expect(exportService(onlyLines(lines, ['b']))).toEqual({ name_en: 'Polish', name_he: 'Polish', catalog_number: 'X2' });
     expect(exportService(onlyLines(lines, []))).toEqual(exportService(lines));
     expect(onlyLines(lines, ['zzz'])).toHaveLength(0);
+  });
+});
+
+describe('deletedScope', () => {
+  it('gives the deleted list to an admin only, and Carasso no deleted_at filter at all', () => {
+    expect(deletedScope('admin', '1')).toEqual({ onlyDeleted: true, excludeDeleted: false });
+    expect(deletedScope('admin', null)).toEqual({ onlyDeleted: false, excludeDeleted: true });
+    expect(deletedScope('manager', '1')).toEqual({ onlyDeleted: false, excludeDeleted: true });
+    expect(deletedScope(undefined, '1')).toEqual({ onlyDeleted: false, excludeDeleted: true });
+    expect(deletedScope('carasso', '1')).toEqual({ onlyDeleted: false, excludeDeleted: false });
   });
 });

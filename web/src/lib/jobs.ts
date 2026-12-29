@@ -553,6 +553,8 @@ export interface JobFilters {
   searchColumns?: string[];
   /** Drops soft-deleted jobs. For views that expose `deleted_at` but do not filter it (jobs_worker_view). */
   excludeDeleted?: boolean;
+  /** Only soft-deleted jobs (the admin's restore list). Not for `jobs_carasso`, which has no deleted_at. */
+  onlyDeleted?: boolean;
 }
 
 // workerId goes into a PostgREST `or` string, so only a real UUID may (UUID, lib/listParams.ts).
@@ -567,6 +569,7 @@ interface JobQuery<Q> {
   lte(column: string, value: string): Q;
   or(filter: string): Q;
   is(column: string, value: null): Q;
+  not(column: string, operator: string, value: null): Q;
 }
 
 /** Applies the grid's filters to a jobs query, server-side so paging sees the right set. */
@@ -574,6 +577,7 @@ export function applyJobFilters<Q extends JobQuery<Q>>(query: Q, filters: JobFil
   let q = query;
   if (filters.siteId) q = q.eq('site_id', filters.siteId);
   if (filters.excludeDeleted) q = q.is('deleted_at', null);
+  if (filters.onlyDeleted) q = q.not('deleted_at', 'is', null);
   // PostgREST ANDs separate `or` params, so this composes with the search below.
   if (filters.workerId && UUID.test(filters.workerId))
     q = q.or(`worker_id.eq.${filters.workerId},coworker_ids.cs.{${filters.workerId}}`);
