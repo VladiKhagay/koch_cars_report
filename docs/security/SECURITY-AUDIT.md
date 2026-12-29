@@ -482,6 +482,7 @@ Working checklist. Tick as landed.
 ### Nice to have
 
 - [x] **N-1** — migration `0010_revoke_rpc_from_anon.sql` applied and **verified live**: all seven RPCs now return `401 permission denied` (SQLSTATE 42501) to the anon key.
+  - *Correction 2026-12-29:* `current_app_user()` stayed executable by anon through Supabase's `PUBLIC` grant (0010 revoked only `anon`); closed by 0047 (SECURITY-NOTES §17).
 - [ ] **L-5** — 🔧 **MANUAL.** Supabase password policy and HIBP breach check.
 - [ ] **L-3** — server-derive `audit_log.action`/`changes` if the log is ever meant to be evidentiary.
 - [x] **L-6** — `aud`/`iss` pinned in `jwk()` (2026-08-25). Statically verified (typecheck + tests); still needs one live sign-in check before/at next deploy, see the finding.

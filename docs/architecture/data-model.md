@@ -292,7 +292,7 @@ EXECUTE on every trigger function in `public` is revoked from `PUBLIC`,
 `anon` and `authenticated` (Postgres checks it only at `CREATE TRIGGER`, so
 triggers fire as before). `set_updated_at`, `photos_stamp_video_expiry`,
 `photos_guard_update` and `audit_diff` get `search_path = public`.
-`current_app_user()` keeps its `PUBLIC` grant (optional 0047, not written).
+`current_app_user()` kept its `PUBLIC` grant here; 0047 removes it.
 **Deploy order: 0046 only; web and Worker unaffected.** **Rollback: 0046 down**
 (commented in the header; restores the 0045 policies and the live ACLs; run
 the 0038 down, if ever, only after it). Run `supabase/verify_0046.sql` (and
@@ -300,6 +300,19 @@ the 0038 down, if ever, only after it). Run `supabase/verify_0046.sql` (and
 policy shape); behaviour in `supabase/scenarios_0046.sql` (branch DB only:
 part A prints a role × table × operation matrix that must be identical on a
 0045 and a 0046 database; part C fires the trigger paths as normal roles).
+
+**current_app_user() revoke (0047).** EXECUTE on `current_app_user()` is
+granted explicitly to `authenticated` and `service_role`, then revoked from
+`PUBLIC` and `anon` (0010 revoked only `anon`; Supabase's `PUBLIC` grant kept
+it callable). No function in `public` is anon-executable any more. Only anon
+(no user JWT) changes: reads and writes on tables whose policies call it
+(`users`, `jobs`, `photos`, `services`, the security-invoker views) go from
+`200 []` / 0 rows to `401` (42501). Signed-in roles, owner-rights RPCs and
+triggers are unchanged. **Deploy order: 0047 only; web and Worker
+unaffected.** **Rollback:** `grant execute on function
+public.current_app_user() to public;` (in the header). Run
+`supabase/verify_0047.sql`; behaviour in `supabase/scenarios_0047.sql`
+(branch DB only).
 
 Deletion is always soft (`deleted_at`). Hard `DELETE` on `services` is granted
 to **nobody** — historical jobs must keep resolving their service references.

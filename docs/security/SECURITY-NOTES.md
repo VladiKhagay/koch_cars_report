@@ -826,11 +826,11 @@ What changed, with no change in what any role can read or write:
 
 Left open on purpose:
 
-- `current_app_user()` is still executable by `anon` through `PUBLIC` (0010
-  revoked only the explicit `anon` grant). Without a JWT it returns an all-NULL
+- `current_app_user()` was still executable by `anon` through `PUBLIC` (0010
+  revoked only the explicit `anon` grant); closed by 0047 (§17). Without a JWT it returns an all-NULL
   row (no user), so nothing leaks. Revoking it changes anon reads of `users`, `jobs` etc.
-  from `200 []` to `401`, which is a behaviour change; it is deferred to an
-  optional **0047** that needs the product owner's yes. (Anon reads of
+  from `200 []` to `401`, which is a behaviour change; it was deferred to
+  **0047** (approved by the product owner, §17). (Anon reads of
   `sites` are already `401` at 0045: `sites_select` reads `user_sites`, where
   anon has no grant.)
 
@@ -844,3 +844,38 @@ Left open on purpose:
       (creates fixtures, impersonates users, ends in ROLLBACK).
 - [ ] Rollback: **0046 down** (commented block in the migration header);
       run the 0038 down, if ever, only after it.
+
+## 17. `current_app_user()`: no EXECUTE for `PUBLIC` / `anon` (migration 0047)
+
+Finishes N-1 for the last function. 0010 revoked the explicit `anon` grant on
+`current_app_user()`, but Supabase also grants new functions to `PUBLIC`, so
+anon could still call it (it returned an all-NULL row: nothing leaked).
+
+- `grant execute ... to authenticated, service_role` first, so signed-in RLS
+  never depends on `PUBLIC`; then `revoke execute ... from public, anon`.
+- After 0047 no function in `public` is executable by `anon`
+  (`verify_0047.sql` checks it with `has_function_privilege`).
+- Behaviour change, anon only (a request with no user JWT): any table or view
+  whose policy calls `current_app_user()` returns `401` (42501, "permission
+  denied for function current_app_user") instead of `200 []` / 0 rows. Rows
+  exposed: none before, none after. An expired JWT is rejected by PostgREST
+  before the role switch, so signed-in users whose session lapses are not
+  affected, apart from reads still in flight while supabase-js signs out
+  (a brief 401 before the redirect to /login; no data or queue effect).
+- No legitimate anon path: the web app and the Worker always send the user
+  JWT (or, in the Worker's invite and forgot-password lookups, the
+  service-role key) to PostgREST; `forgot-password`'s anon-key call goes to `/auth/v1`;
+  `can_write_photo` / `can_view_photo` were never anon-executable and fail
+  closed. Prod edge logs (24 h before the change): no anon PostgREST request
+  reached the database (CORS preflights only).
+- Proved on a throwaway stack: `scenarios_0047.sql` (anon 42501, every role
+  resolves itself, owner-rights RPC works); `scenarios_0046.sql` part A on
+  0046 vs 0047 differs only in the `anon` cells; 93 real PostgREST requests
+  differ only in anon reads/writes (`200`/`204` → `401`); scenarios
+  0035–0046 and verify 0038–0046 still pass.
+
+- [ ] Deploy order: **0047 only**; web and Worker unaffected.
+- [ ] Run `supabase/verify_0047.sql` (read-only): every row `ok`.
+- [ ] Re-run the Supabase advisors: the `current_app_user` anon-executable
+      warning is gone.
+- [ ] Rollback: `grant execute on function public.current_app_user() to public;`
