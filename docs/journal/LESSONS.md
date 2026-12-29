@@ -31,3 +31,5 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 24 | Supabase grants EXECUTE to PUBLIC as well as `anon`; revoking only `anon` (0010) left `current_app_user` anon-callable. Revoke both and check with `aclexplode`. | rule + check | `.claude/rules/migrations.md`; `supabase/verify_0046.sql` |
 | 25 | A throwaway-stack before/after diff proves nothing unless the stub's grants and policies match live at the base migration. | rule | `.claude/rules/migrations.md`; [journal](2026-12-29-db-advisor-cleanup.md) |
 | 26 | Keyword checks on policy text pass wrong logic; assert behaviour in scenarios and prove each check with a mutant. | rule | `.claude/rules/migrations.md` |
+| 27 | A report column key lives in two lists (`CUSTOMER_COLUMNS` and `update_customer_report_config()`); if they differ, every layout save fails. | check | `web/src/lib/reportConfig.test.ts` |
+| 28 | The saved report layout is a default, not a gate: any exporter can tick any offered column. Restrict in `availableColumns()`, and don't document a default as a control. | rule | `.claude/rules/web-ui.md` |
