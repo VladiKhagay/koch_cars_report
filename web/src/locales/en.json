@@ -321,6 +321,8 @@
     "flags": "Flags",
     "allSites": "All sites",
     "allWorkers": "All workers",
+    "noAccount": "No account",
+    "loggedBy": "logged by {{submitter}}",
     "allServices": "All services",
     "from": "From",
     "to": "To",

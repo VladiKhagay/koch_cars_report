@@ -12,7 +12,7 @@ import { useAuth } from '../context/AuthContext';
 import { supabase } from '../lib/supabase';
 import { serviceName as localizedServiceName } from '../lib/serviceName';
 import { serviceLabel, useServiceRowMode, type ServiceRowMode } from '../lib/serviceRows';
-import { applyJobFilters, fetchDuplicateSummary, fetchFilterServices, saveBilling, submitterName } from '../lib/jobs';
+import { applyJobFilters, fetchDuplicateSummary, fetchFilterServices, fetchFilterWorkers, fetchWorkerLabels, saveBilling } from '../lib/jobs';
 import {
   CARASSO_JOBS_VIEW,
   CARASSO_JOB_COLUMNS,
@@ -23,12 +23,12 @@ import {
 import { useSiteScope } from '../lib/useSiteScope';
 import { getSiteChoice, setSiteChoice } from '../lib/siteChoice';
 import { staffNames, useStaff } from '../lib/useStaff';
-import { FROM_LIST, readDate, readIds, readPage, useListParams } from '../lib/listParams';
+import { FROM_LIST, LABEL_PREFIX, readDate, readIds, readPage, readWorker, useListParams } from '../lib/listParams';
 import { cached } from '../lib/lookupCache';
 import { useMainScrollRestore } from '../lib/useMainScroll';
 import type { AppUser, CarassoJob, PreviousJob, Service } from '../lib/types';
 import { describePreviousJob } from '../components/previousJob';
-import { carassoRow, gridColumnPlan, gridRows, managerRow, type JobRow } from './jobsGrid';
+import { carassoRow, gridColumnPlan, gridCrew, gridRows, managerRow, type JobRow } from './jobsGrid';
 import BillingInput from '../components/BillingInput';
 import StatusBanner from '../components/StatusBanner';
 import {
@@ -77,8 +77,8 @@ interface Handlers {
   openDuplicate: (jobId: string) => void;
   siteName: (id: string) => string;
   serviceName: (job: JobRow) => string;
-  /** Submitter, then co-workers: "Dana, Avi". */
-  crewName: (job: JobRow) => string;
+  /** Everyone on the job ("Dana, Avi"), and who logged it when that is someone else (0040). */
+  crew: (job: JobRow) => ReturnType<typeof gridCrew>;
   locale: string;
 }
 
@@ -97,7 +97,7 @@ function BillingCell({ job, handlers }: { job: JobRow; handlers: React.RefObject
 /* ----------------------------------------------------------------- columns */
 
 function buildColumns(
-  t: (key: string) => string,
+  t: (key: string, values?: Record<string, string>) => string,
   handlers: React.RefObject<Handlers>,
   plan: ReturnType<typeof gridColumnPlan>,
 ) {
@@ -130,10 +130,21 @@ function buildColumns(
         </span>
       ),
     }),
-    helper.accessor((row) => handlers.current.crewName(row), {
+    helper.accessor((row) => handlers.current.crew(row), {
       id: 'worker',
       header: () => t('jobs.worker'),
-      cell: ({ getValue }) => <CellMuted>{getValue()}</CellMuted>,
+      // The submitter gets a line of its own that never wraps: inline, it made the row twice as tall.
+      cell: ({ getValue }) => {
+        const { names, loggedBy } = getValue();
+        return (
+          <>
+            <CellMuted>{names}</CellMuted>
+            {loggedBy && (
+              <span className="block whitespace-nowrap text-xs text-ink-600">{t('jobs.loggedBy', { submitter: loggedBy })}</span>
+            )}
+          </>
+        );
+      },
     }),
     helper.accessor('plate', {
       id: 'plate',
@@ -228,13 +239,13 @@ export default function Jobs() {
   updateRef.current = update;
   const search = params.get('q') ?? '';
   const missingBilling = params.get('billing') === 'missing';
-  const workerParam = readIds(params.get('worker'))[0] ?? '';
+  const workerParam = readWorker(params.get('worker'));
   const serviceFilter = readIds(params.get('svc'))[0] ?? '';
   const from = readDate(params.get('from'));
   const to = readDate(params.get('to'));
   const page = readPage(params);
   const [filtersOpen, setFiltersOpen] = useState(
-    Boolean(search || missingBilling || workerParam || serviceFilter || from || to),
+    Boolean(search || missingBilling || workerParam.workerId || workerParam.workerLabel || serviceFilter || from || to),
   );
 
   /* Paging swapped the rows out from under the reader: you pressed Next at the
@@ -253,6 +264,7 @@ export default function Jobs() {
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [workers, setWorkers] = useState<Pick<AppUser, 'id' | 'name'>[]>([]);
+  const [workerLabels, setWorkerLabels] = useState<string[]>([]);
   const [services, setServices] = useState<Pick<Service, 'id' | 'name_en' | 'name_ru' | 'name_he'>[]>([]);
 
   // The search box is local so it stays responsive; it reaches the URL (and so
@@ -314,7 +326,9 @@ export default function Jobs() {
     [isCarasso, showSiteFilter, hideNames],
   );
   // No worker filter while Carasso may not see names, whatever the URL says.
-  const workerFilter = plan.worker ? workerParam : '';
+  const workerFilter = plan.worker ? workerParam.workerId : '';
+  // Carasso's view has no worker_label column; filtering on it would fail the whole query.
+  const labelFilter = isCarasso ? '' : workerParam.workerLabel;
 
   /* Keyboard: `/` jumps to search, `[` and `]` page. Ignored while typing, so a
      plate with none of these in it is never interrupted. */
@@ -360,6 +374,7 @@ export default function Jobs() {
       {
         siteId: siteKey,
         workerId: workerFilter,
+        workerLabel: labelFilter,
         serviceIds: serviceFilter ? [serviceFilter] : undefined,
         from,
         to,
@@ -389,7 +404,7 @@ export default function Jobs() {
       setTotal(count ?? 0);
     }
     setLoading(false);
-  }, [page, isCarasso, siteKey, workerFilter, serviceFilter, from, to, search, missingBilling]);
+  }, [page, isCarasso, siteKey, workerFilter, labelFilter, serviceFilter, from, to, search, missingBilling]);
 
   // Debounced so typing a plate doesn't fire a query per keystroke. (Every
   // filter change clears the page in the same URL write, so it is one load.)
@@ -414,20 +429,22 @@ export default function Jobs() {
       setWorkers([]);
       return;
     }
+    if (!siteResolved) return; // else an admin loads every site's list first, then their own
     let live = true;
-    const loadWorkers = async () => {
-      let q = supabase.from('users').select('id,name').order('name');
-      if (effectiveSite) q = q.eq('site_id', effectiveSite);
-      const { data, error } = await q;
-      return error ? null : (data ?? []);
-    };
+    const site = effectiveSite || null;
     void (
-      isCarasso ? cached(userId, 'jobs:workers:carasso', fetchCarassoCrew) : cached(userId, `jobs:workers:${effectiveSite ?? ''}`, loadWorkers)
+      isCarasso
+        ? cached(userId, 'jobs:workers:carasso', fetchCarassoCrew)
+        : cached(userId, `jobs:workers:${site ?? ''}`, () => fetchFilterWorkers(site))
     ).then((list) => live && setWorkers(list ?? []));
+    if (!isCarasso)
+      void cached(userId, `jobs:workerLabels:${site ?? ''}`, () => fetchWorkerLabels(site)).then(
+        (list) => live && setWorkerLabels(list ?? []),
+      );
     return () => {
       live = false;
     };
-  }, [userId, effectiveSite, isCarasso, hideNames]);
+  }, [userId, effectiveSite, siteResolved, isCarasso, hideNames]);
 
     /* The service filter reads the same catalog the job form writes. A retired
        (inactive) service stays listed only if some job used it: this grid is read
@@ -458,10 +475,8 @@ export default function Jobs() {
 
   // Carasso reads crew names from jobs_carasso and may not call list_staff.
   const staff = useStaff(!isCarasso);
-  const crewName = useCallback(
-    (job: JobRow): string =>
-      job.crew ??
-      [submitterName(job, job.worker?.name ?? '—'), ...staffNames(staff, job.coworker_ids ?? [])].join(', '),
+  const crew = useCallback(
+    (job: JobRow) => gridCrew(job, staffNames(staff, job.coworker_ids ?? [])),
     [staff],
   );
 
@@ -523,12 +538,12 @@ export default function Jobs() {
     openDuplicate,
     siteName,
     serviceName,
-    crewName,
+    crew,
     locale: i18n.language,
   });
   // Refreshed every render, but the ref identity never changes — so `columns`
   // below can be built once and still call the current closures.
-  handlers.current = { saveBillingCode, openDuplicate, siteName, serviceName, crewName, locale: i18n.language };
+  handlers.current = { saveBillingCode, openDuplicate, siteName, serviceName, crew, locale: i18n.language };
 
   const columns = useMemo(() => buildColumns(t, handlers, plan), [t, plan]);
 
@@ -572,13 +587,19 @@ export default function Jobs() {
     </>
   );
 
+  /* A pick kept from another site must stay visible in the box: a select whose
+     value has no option shows "All workers" over a filtered list. */
+  const picked = workerFilter && !workers.some((w) => w.id === workerFilter) && staff.find((s) => s.id === workerFilter);
+  const workerOptions = picked ? [picked, ...workers] : workers;
+  const labelOptions = labelFilter && !workerLabels.includes(labelFilter) ? [labelFilter, ...workerLabels] : workerLabels;
+
   const columnCount = columns.length;
   const lastPage = Math.max(0, Math.ceil(total / PAGE_SIZE) - 1);
   lastPageRef.current = lastPage;
   const firstShown = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const lastShown = Math.min(total, page * PAGE_SIZE + rows.length);
   const filtered = Boolean(
-    search || missingBilling || workerFilter || serviceFilter || from || to || (showSiteFilter && (siteFilter ?? '') !== (siteId ?? '')),
+    search || missingBilling || workerFilter || labelFilter || serviceFilter || from || to || (showSiteFilter && (siteFilter ?? '') !== (siteId ?? '')),
   );
 
   return (
@@ -642,13 +663,22 @@ export default function Jobs() {
                 {plan.worker && (
                 <label className="basis-full sm:min-w-40 sm:flex-1 sm:basis-auto">
                   <span className={filterLabelClass}>{t('jobs.worker')}</span>
-                  <Select value={workerFilter} onChange={(e) => update({ worker: e.target.value })}>
+                  <Select value={labelFilter ? LABEL_PREFIX + labelFilter : workerFilter} onChange={(e) => update({ worker: e.target.value })}>
                     <option value="">{t('jobs.allWorkers')}</option>
-                    {workers.map((w) => (
+                    {workerOptions.map((w) => (
                       <option key={w.id} value={w.id}>
                         {w.name}
                       </option>
                     ))}
+                    {labelOptions.length > 0 && (
+                      <optgroup label={t('jobs.noAccount')}>
+                        {labelOptions.map((name) => (
+                          <option key={name} value={LABEL_PREFIX + name}>
+                            {name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </Select>
                 </label>
                 )}
@@ -720,7 +750,7 @@ export default function Jobs() {
             </div>
           }
         >
-          <Table minWidth={68}>
+          <Table minWidth={isCarasso ? 68 : 72}>
             <THead>
               {table.getHeaderGroups().map((group) => (
                 <tr key={group.id}>

@@ -49,6 +49,20 @@ export function readIds(v: string | null): string[] {
   return (v ?? '').split(',').filter((id) => UUID.test(id));
 }
 
+/** Prefix of a `worker` param that holds a typed name (jobs.worker_label, 0040) instead of a user id. */
+export const LABEL_PREFIX = 'label:';
+
+/**
+ * The `worker` filter: a user id, or `label:<name>` for a person with no account.
+ * One param, so picking either replaces the other. Never trimmed or cleaned: the
+ * name must match the stored one exactly. One the database would refuse (over 60 characters, or invisible ones) is no filter.
+ */
+export function readWorker(v: string | null): { workerId: string; workerLabel: string } {
+  if (!v?.startsWith(LABEL_PREFIX)) return { workerId: readIds(v)[0] ?? '', workerLabel: '' };
+  const label = v.slice(LABEL_PREFIX.length);
+  return { workerId: '', workerLabel: [...label].length <= 60 && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(label) ? label : '' };
+}
+
 export type ParamPatch = Record<string, string | null | undefined>;
 export interface PatchOptions {
   /** Keep the current page. Otherwise any change sends the list back to page 1. */

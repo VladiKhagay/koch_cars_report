@@ -764,6 +764,11 @@ describe('applyJobFilters', () => {
     expect(q.calls).toEqual([['or', `worker_id.eq.${id},coworker_ids.cs.{${id}}`]]);
   });
 
+  it('matches a typed name exactly, never through the `or` string', () => {
+    const q = applyJobFilters(recorder(), { workerLabel: 'x),deleted_at.is.null' });
+    expect(q.calls).toEqual([['eq', 'worker_label', 'x),deleted_at.is.null']]);
+  });
+
   it('ignores a worker id that is not a UUID rather than putting it in the filter string', () => {
     expect(applyJobFilters(recorder(), { workerId: 'x),deleted_at.is.null' }).calls).toEqual([]);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { carassoRow, gridColumnPlan, gridRows, managerRow } from './jobsGrid';
+import { carassoRow, gridColumnPlan, gridCrew, gridRows, managerRow } from './jobsGrid';
 import { customerRows, mergeColumnSubset, narrowCarassoJob, onlyLines, paymentJobs, paymentJobsFilter } from './exportColumns';
 import { countRows, workerKey } from './statsSource';
 import { lineWrites, missingServices, planJobEdit, type JobFieldDraft, type JobFieldsBase } from './jobDetailLines';
@@ -431,6 +431,17 @@ describe('jobs grid — separate rows edge cases', () => {
       ['j9', 'j1'],
     ]);
     expect(r.coworker_ids).toEqual([]);
+  });
+
+  it('names who logged a typed-name job, apart from everyone who worked on it', () => {
+    const worker = { id: 'a1', name: 'Dana' };
+    const crew = (worker_label: string | null, w: typeof worker | null, names: string[] = []) =>
+      gridCrew({ crew: null, worker: w, worker_label }, names);
+    expect(crew('Moshe', worker, ['Yossi'])).toEqual({ names: 'Moshe, Yossi', loggedBy: 'Dana' });
+    expect(crew(null, worker, ['Yossi'])).toEqual({ names: 'Dana, Yossi', loggedBy: null });
+    expect(crew('Moshe', null)).toEqual({ names: 'Moshe', loggedBy: null });
+    expect(crew(null, null)).toEqual({ names: '—', loggedBy: null });
+    expect(gridCrew({ crew: 'Moshe', worker: null, worker_label: null }, [])).toEqual({ names: 'Moshe', loggedBy: null });
   });
 
   /* 0040: the grid names a typed-name job by that name; Carasso's comes inside `crew`. */
