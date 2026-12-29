@@ -22,6 +22,11 @@ Deploy gotchas and open threads. Former `CONTEXT.md` §8–9. Setup and deploy r
   checkout's web (localhost:5173) and Worker (localhost:8787) against the
   Supabase project in `web/.env.local`, which is **production data**: anything
   entered there is real. Stop it with `docker compose down` from the same folder.
+- **Previewing a git worktree:** the launch config `car-prep-web` can serve the
+  main folder's `web/`, not the worktree's. Run `npm run dev` in the worktree's
+  own `web/` (it needs `npm ci` and a link to the main folder's `web/.env.local`)
+  and confirm the folder with `lsof -a -p <pid> -d cwd` before testing. This is
+  production data too.
 - **Workers AI cost.** The $5 Workers plan includes 10k neurons per day (no
   carry-over), then $0.011 per 1k. The free plan is not an option: Worker CPU
   p99 is 40–130ms against its 10ms limit. Estimate from jobs per day ×

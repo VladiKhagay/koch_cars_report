@@ -33,3 +33,6 @@ Seeded 2026-11-24 from incidents recorded in the former `CONTEXT.md` and `SECURI
 | 26 | Keyword checks on policy text pass wrong logic; assert behaviour in scenarios and prove each check with a mutant. | rule | `.claude/rules/migrations.md` |
 | 27 | A report column key lives in two lists (`CUSTOMER_COLUMNS` and `update_customer_report_config()`); if they differ, every layout save fails. | check | `web/src/lib/reportConfig.test.ts` |
 | 28 | The saved report layout is a default, not a gate: any exporter can tick any offered column. Restrict in `availableColumns()`, and don't document a default as a control. | rule | `.claude/rules/web-ui.md` |
+| 29 | A filter's option list must include everyone who can own a row in that scope: admins log jobs at any site, so a site-only worker list hid them. | rule + check | `.claude/rules/web-ui.md`; `web/src/lib/filterOptions.test.ts` |
+| 30 | Text added to a table cell also squeezes the other columns; it passed review and tests, then doubled row height on real data. Compare row heights in a browser. | rule | `.claude/rules/web-ui.md` |
+| 31 | A preview started from a worktree can serve another folder's code. Confirm the server's folder before testing. | rule | [operations](../architecture/operations.md) §8 |
